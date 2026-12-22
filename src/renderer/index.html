@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://i.scdn.co data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Top Planner</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="popover-shell">
+    <div id="popover-arrow" class="popover-arrow"></div>
+
+    <div class="popover-card">
+      <!-- Top Header -->
+      <header class="app-header">
+        <div class="header-left">
+          <div class="header-date-row">
+            <h1 id="header-date" class="header-date">Today</h1>
+            <span id="header-progress" class="progress-pill">0/0</span>
+          </div>
+          <p id="header-subtitle" class="header-subtitle">Stay focused & organized</p>
+        </div>
+
+        <div class="header-actions">
+          <button id="mini-timer-pill" class="mini-timer-pill hidden" title="Jump to Focus Timer">
+            <span class="pulse-dot"></span>
+            <span id="mini-timer-text">25:00</span>
+          </button>
+
+          <button id="header-coin-pill" class="coin-pill" title="Open Piggy Bank & Reward Store">
+            <span>🪙</span>
+            <span id="header-coin-count">0</span>
+          </button>
+
+          <button id="btn-music" class="icon-btn" title="Spotify Now Playing">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+          </button>
+
+          <button id="btn-pin" class="icon-btn" title="Pin popup open">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+            </svg>
+          </button>
+
+          <button id="btn-theme" class="icon-btn" title="Toggle Dark / Light theme">
+            <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg id="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </button>
+
+          <button id="btn-settings" class="icon-btn" title="Projects & Settings">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Navigation Tabs -->
+      <nav class="tab-bar" role="tablist">
+        <button class="tab-btn active" data-tab="tasks" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          <span>Tasks</span>
+          <span id="tab-tasks-badge" class="tab-badge">0</span>
+        </button>
+
+        <button class="tab-btn" data-tab="schedule" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>Schedule</span>
+        </button>
+
+        <button class="tab-btn" data-tab="focus" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2.5 1.5"></path>
+            <path d="M9 2h6"></path>
+          </svg>
+          <span>Focus</span>
+        </button>
+
+        <button class="tab-btn" data-tab="budget" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="1" x2="12" y2="23"></line>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+          </svg>
+          <span>Budget</span>
+        </button>
+
+        <button class="tab-btn" data-tab="notes" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="13" y2="17"></line>
+          </svg>
+          <span>Notes</span>
+        </button>
+      </nav>
+
+      <!-- Main View Area -->
+      <main id="view-container" class="view-container"></main>
+
+      <!-- Expandable Full Now-Playing Panel -->
+      <section id="spotify-drawer" class="spotify-drawer hidden">
+        <div id="spotify-drawer-body"></div>
+      </section>
+
+      <!-- Sleek Mini Now-Playing Dock (auto-appears when Spotify is running) -->
+      <div id="mini-music-bar" class="mini-music-bar hidden">
+        <div id="mini-music-info" class="mini-music-info" title="Click to expand controls">
+          <img id="mini-music-art" class="mini-music-art hidden" alt="" />
+          <div id="mini-music-art-fallback" class="mini-music-art-fallback">♫</div>
+          <div class="mini-music-text">
+            <div id="mini-music-title" class="mini-music-title">Spotify</div>
+            <div id="mini-music-artist" class="mini-music-artist">Not playing</div>
+          </div>
+        </div>
+        <div class="mini-music-controls">
+          <button id="mini-music-prev" class="tiny-btn" title="Previous track">⏮</button>
+          <button id="mini-music-play" class="tiny-btn mini-play-btn" title="Play / Pause">▶</button>
+          <button id="mini-music-next" class="tiny-btn" title="Next track">⏭</button>
+          <button id="mini-music-expand" class="tiny-btn" title="More controls">▴</button>
+        </div>
+        <div class="mini-music-progress-track">
+          <div id="mini-music-progress-fill" class="mini-music-progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <footer class="app-footer">
+        <span id="footer-hint" class="footer-hint">⌘⇧P toggle · ⌘1–4 tabs · Esc close</span>
+        <span id="footer-stats" class="footer-stats">0m focused today</span>
+      </footer>
+
+      <!-- Modal Sheet -->
+      <div id="modal-backdrop" class="modal-backdrop hidden">
+        <div class="modal-sheet" role="dialog" aria-modal="true">
+          <div class="modal-header">
+            <h2 id="modal-title" class="modal-title">Edit</h2>
+            <button id="modal-close" class="icon-btn" title="Close">✕</button>
+          </div>
+          <div id="modal-body" class="modal-body"></div>
+        </div>
+      </div>
+
+      <!-- Toast -->
+      <div id="toast" class="toast hidden"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

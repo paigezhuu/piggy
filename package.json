@@ -1,0 +1,96 @@
+{
+  "name": "top-planner",
+  "version": "1.0.0",
+  "description": "Piggy — a sleek macOS menu bar planner for tasks, time blocking, Pomodoro focus, gamified Piggy Bank coins, cloud sync, and global leaderboards.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "env -u ELECTRON_RUN_AS_NODE electron .",
+    "dev": "env -u ELECTRON_RUN_AS_NODE electron . --dev",
+    "build:mac": "electron-builder --mac dmg --arm64",
+    "prepare:hosting": "node scripts/prepare-hosting.js",
+    "release:mac": "npm run build:mac && npm run prepare:hosting && gh release create v$npm_package_version dist/Piggy-$npm_package_version-mac-arm64.dmg --title \"Piggy v$npm_package_version\" --generate-notes && npx -y firebase-tools@latest deploy --only hosting"
+  },
+  "keywords": [
+    "planner",
+    "piggy",
+    "menubar",
+    "macos",
+    "electron",
+    "pomodoro",
+    "tasks"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "github:castlabs/electron-releases#v45.5.0+wvcus",
+    "electron-builder": "^26.8.1"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1"
+  },
+  "build": {
+    "appId": "com.piggy.planner",
+    "productName": "Piggy",
+    "electronDist": "node_modules/electron/dist",
+    "afterPack": "scripts/after-pack.js",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "!hosting/**",
+      "!dist/**",
+      "!build/**",
+      "!scripts/**",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/node_modules/**/README*",
+      "!**/node_modules/**/CHANGELOG*",
+      "!**/node_modules/**/test/**"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "src/renderer/blocked.html"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Piggy",
+      "artifactName": "Piggy-${version}-mac-${arch}.dmg",
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 180
+        },
+        {
+          "x": 400,
+          "y": 180,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

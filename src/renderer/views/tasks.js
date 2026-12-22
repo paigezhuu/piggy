@@ -1,0 +1,485 @@
+import {
+  getTodayKey,
+  formatFriendlyDate,
+  isOverdue,
+  uid,
+  escapeHtml
+} from '../utils/dates.js';
+import { calculateTaskCoins, getTaskDifficulty, getPiggyLevelInfo, DIFFICULTY_META } from '../utils/coins.js';
+import { renderPigSVG, COSTUME_PACKS, isPackAvailable } from '../utils/pigCostumes.js';
+
+const PRIORITY_COLORS = {
+  high: '#ef4444',
+  medium: '#f59e0b',
+  low: '#38bdf8'
+};
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+
+export function renderTasksView(container, app) {
+  const { data, ui } = app;
+  const today = getTodayKey();
+
+  const projectsById = Object.fromEntries(data.projects.map((p) => [p.id, p]));
+
+  // Filter tasks
+  const filtered = data.tasks.filter((task) => {
+    if (ui.selectedProject !== 'all' && task.projectId !== ui.selectedProject) {
+      return false;
+    }
+    if (ui.taskFilter === 'today') {
+      return !task.completed && (!task.dueDate || task.dueDate <= today);
+    }
+    if (ui.taskFilter === 'upcoming') {
+      return !task.completed && task.dueDate && task.dueDate > today;
+    }
+    if (ui.taskFilter === 'done') {
+      return task.completed;
+    }
+    return true;
+  });
+
+  // Sort: incomplete first, overdue/earlier due date first, then priority, then newest
+  filtered.sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    const dateA = a.dueDate || '9999-99-99';
+    const dateB = b.dueDate || '9999-99-99';
+    if (dateA !== dateB) return dateA.localeCompare(dateB);
+    const pDiff = (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1);
+    if (pDiff !== 0) return pDiff;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+
+  const defaultProject = ui.selectedProject !== 'all'
+    ? ui.selectedProject
+    : (data.projects[0]?.id || '');
+
+  // Pig companion right at the top of the main page
+  const g = data.gamification || { piggyName: 'Piggie', coins: 0, lifetimeCoins: 0, streakDays: 0, unlockedItems: ['color_pink'], equipped: {} };
+  const lvl = getPiggyLevelInfo(g.lifetimeCoins || 0);
+  const earnedToday = (g.dailyEarnedByDate && g.dailyEarnedByDate[today]) || 0;
+  const unlockedSet = new Set(g.unlockedItems || ['color_pink']);
+  const canBuyPack = COSTUME_PACKS.some(
+    (p) => isPackAvailable(p) && g.coins >= p.coins && p.pool.some((id) => !unlockedSet.has(id))
+  );
+
+  let piggyMood = 'happy';
+  let piggyLine = earnedToday > 0
+    ? `+${earnedToday}🪙 earned today! Keep going!`
+    : 'Complete tasks to earn coins for costume packs!';
+  if (ui.piggyCelebrateUntil && Date.now() < ui.piggyCelebrateUntil) {
+    piggyMood = 'celebrate';
+    piggyLine = ui.piggyLastMessage || 'Oink! Coins added!';
+  } else if (canBuyPack) {
+    piggyMood = 'excited';
+    piggyLine = 'You have enough coins to open a Mystery Pack!';
+  }
+
+  container.innerHTML = `
+    <!-- Pig Companion Banner (Home Page) -->
+    <div class="piggy-home-banner">
+      <div class="piggy-home-art" id="home-piggy-click" title="Open Pig Shop & Wardrobe">
+        ${renderPigSVG(piggyMood, g.equipped, 68, 60)}
+      </div>
+      <div class="piggy-home-mid">
+        <div class="piggy-home-top">
+          <strong class="piggy-home-name">${escapeHtml(g.piggyName || 'Piggie')}</strong>
+          <span class="piggy-lvl-badge" title="${lvl.toNext > 0 ? `${lvl.toNext} more lifetime coins to Lv.${lvl.level + 1}` : 'Max level!'}">Lv.${lvl.level}</span>
+          <span class="piggy-streak-pill">🔥 ${g.streakDays || 0}d</span>
+        </div>
+        <div class="piggy-home-line">${escapeHtml(piggyLine)}</div>
+        <div class="piggy-xp-bar" style="margin:4px 0 0; height:4px;">
+          <div class="piggy-xp-fill" style="width:${lvl.progress}%"></div>
+        </div>
+      </div>
+      <button id="btn-open-store-home" class="btn btn-sm ${canBuyPack ? 'btn-gold' : ''}" style="flex-shrink:0;" title="Open Costume Packs & Closet">
+        🎁 Shop
+      </button>
+    </div>
+
+    <!-- Quick Add Card -->
+    <form id="quick-add-form" class="quick-add-card">
+      <div class="quick-add-row">
+        <input
+          id="quick-task-input"
+          class="quick-add-input"
+          type="text"
+          placeholder="Add a task… (Enter to save)"
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+      </div>
+      <div class="quick-add-meta">
+        <select id="quick-task-project" class="mini-select" title="Project / Category">
+          ${data.projects.map((p) => `
+            <option value="${escapeHtml(p.id)}" ${p.id === defaultProject ? 'selected' : ''}>
+              ${escapeHtml(p.icon || '•')} ${escapeHtml(p.name)}
+            </option>
+          `).join('')}
+        </select>
+
+        <select id="quick-task-priority" class="mini-select" title="Priority">
+          <option value="high">🔴 High</option>
+          <option value="medium" selected>🟡 Medium</option>
+          <option value="low">🔵 Low</option>
+        </select>
+
+        <select id="quick-task-difficulty" class="mini-select" title="Task Difficulty (affects Piggy Bank coins)">
+          <option value="easy">🌱 Easy (10🪙)</option>
+          <option value="medium" selected>⚡ Med (20🪙)</option>
+          <option value="hard">🔥 Hard (35🪙)</option>
+          <option value="epic">👑 Epic (55🪙)</option>
+        </select>
+
+        <button
+          type="button"
+          id="quick-task-nodue"
+          class="mini-select ${ui.quickNoDue ? 'active-chip-btn' : ''}"
+          title="Toggle whether this task has a due date (no due date earns 30% fewer coins)"
+        >
+          ${ui.quickNoDue ? '∞ No due' : '📅 Dated'}
+        </button>
+
+        <input
+          id="quick-task-due"
+          class="mini-select ${ui.quickNoDue ? 'hidden' : ''}"
+          type="date"
+          value="${today}"
+          title="Due date"
+        />
+
+        <input
+          id="quick-task-reminder"
+          class="mini-select ${ui.quickNoDue ? 'hidden' : ''}"
+          type="time"
+          title="Optional reminder time"
+        />
+      </div>
+    </form>
+
+    <!-- Project Filter Chips -->
+    <div class="h-scroll" style="margin-bottom: 8px;">
+      <button class="chip ${ui.selectedProject === 'all' ? 'active' : ''}" data-project="all">
+        All Projects
+      </button>
+      ${data.projects.map((p) => `
+        <button class="chip ${ui.selectedProject === p.id ? 'active' : ''}" data-project="${escapeHtml(p.id)}">
+          <span class="dot" style="background:${escapeHtml(p.color)}"></span>
+          <span>${escapeHtml(p.name)}</span>
+        </button>
+      `).join('')}
+    </div>
+
+    <!-- Status Filter Row -->
+    <div class="filter-row">
+      <div class="status-pills">
+        ${[
+          ['today', 'Today'],
+          ['upcoming', 'Upcoming'],
+          ['all', 'All'],
+          ['done', 'Done']
+        ].map(([key, label]) => `
+          <button class="status-pill ${ui.taskFilter === key ? 'active' : ''}" data-status="${key}">
+            ${label}
+          </button>
+        `).join('')}
+      </div>
+
+      ${ui.taskFilter === 'done' && filtered.length > 0 ? `
+        <button id="btn-clear-done" class="btn btn-sm">Clear done</button>
+      ` : `
+        <span style="font-size:11px; color: var(--text-muted);">${filtered.length} item${filtered.length === 1 ? '' : 's'}</span>
+      `}
+    </div>
+
+    <!-- Task List -->
+    <div class="task-list">
+      ${filtered.length === 0 ? `
+        <div class="empty-state">
+          <div class="empty-state-icon">${ui.taskFilter === 'done' ? '✨' : '🎉'}</div>
+          <p>${ui.taskFilter === 'done' ? 'No completed tasks yet.' : 'All clear! Add a task above to get started.'}</p>
+        </div>
+      ` : filtered.map((task) => {
+        const proj = projectsById[task.projectId];
+        const overdue = !task.completed && isOverdue(task.dueDate);
+        const expanded = ui.expandedTaskId === task.id;
+        const coinCalc = calculateTaskCoins(task);
+        const diffMeta = DIFFICULTY_META[coinCalc.difficulty];
+        const displayCoins = task.completed && task.earnedCoins > 0 ? task.earnedCoins : coinCalc.coins;
+        return `
+          <div class="task-card ${task.completed ? 'completed' : ''}" style="--priority-color: ${PRIORITY_COLORS[task.priority] || '#6366f1'}" data-task-id="${escapeHtml(task.id)}">
+            <div class="task-main">
+              <button class="task-check ${task.completed ? 'checked' : ''}" data-action="toggle" title="Toggle complete">
+                ${task.completed ? '✓' : ''}
+              </button>
+
+              <div class="task-body" data-action="expand">
+                <div class="task-title">${escapeHtml(task.title)}</div>
+                <div class="task-meta">
+                  ${proj ? `
+                    <span class="meta-tag">
+                      <span class="dot" style="background:${escapeHtml(proj.color)}"></span>
+                      ${escapeHtml(proj.name)}
+                    </span>
+                  ` : ''}
+                  ${task.dueDate ? `
+                    <span class="meta-tag ${overdue ? 'overdue' : ''}">
+                      ${overdue ? '⚠ ' : ''}${escapeHtml(formatFriendlyDate(task.dueDate))}
+                    </span>
+                  ` : `
+                    <span class="meta-tag" title="No due date (-30% coin rate)">
+                      ∞ No due date
+                    </span>
+                  `}
+                  ${task.reminderTime ? `
+                    <span class="meta-tag" title="Reminder set for ${escapeHtml(task.reminderTime)}">
+                      🔔 ${escapeHtml(task.reminderTime)}
+                    </span>
+                  ` : ''}
+                  <span class="meta-tag coin-tag" title="${escapeHtml(coinCalc.breakdown)}">
+                    ${diffMeta.icon} +${displayCoins}🪙
+                  </span>
+                </div>
+                ${expanded && task.notes ? `
+                  <div class="task-notes-preview">${escapeHtml(task.notes)}</div>
+                ` : ''}
+              </div>
+
+              <div class="task-actions">
+                ${!task.completed ? `
+                  <button class="tiny-btn" data-action="focus" title="Start Focus Timer on this task">🎯</button>
+                  <button class="tiny-btn" data-action="schedule" title="Add to Today's Schedule">🕒</button>
+                ` : ''}
+                <button class="tiny-btn" data-action="edit" title="Edit task">✎</button>
+                <button class="tiny-btn danger" data-action="delete" title="Delete task">✕</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  // Piggy home banner -> open Reward Store
+  container.querySelector('#btn-open-store-home')?.addEventListener('click', () => {
+    app.openPiggyStore();
+  });
+  container.querySelector('#home-piggy-click')?.addEventListener('click', () => {
+    app.openPiggyStore();
+  });
+
+  // Toggle "No due date" in quick add
+  container.querySelector('#quick-task-nodue')?.addEventListener('click', () => {
+    const titleVal = container.querySelector('#quick-task-input')?.value || '';
+    ui.quickNoDue = !ui.quickNoDue;
+    app.render();
+    const nextInput = container.querySelector('#quick-task-input');
+    if (nextInput) {
+      nextInput.value = titleVal;
+      nextInput.focus();
+    }
+  });
+
+  // Quick Add submit
+  const form = container.querySelector('#quick-add-form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const titleInput = container.querySelector('#quick-task-input');
+    const title = titleInput.value.trim();
+    if (!title) return;
+
+    const projectId = container.querySelector('#quick-task-project').value;
+    const priority = container.querySelector('#quick-task-priority').value;
+    const difficulty = container.querySelector('#quick-task-difficulty').value;
+    const dueDate = ui.quickNoDue ? '' : container.querySelector('#quick-task-due').value;
+    const reminderTime = ui.quickNoDue ? '' : container.querySelector('#quick-task-reminder').value;
+
+    data.tasks.unshift({
+      id: uid('task'),
+      title,
+      notes: '',
+      priority,
+      difficulty,
+      projectId,
+      dueDate,
+      reminderTime,
+      reminded: false,
+      completed: false,
+      earnedCoins: 0,
+      createdAt: Date.now()
+    });
+
+    app.saveAndRender();
+    app.showToast('Task added');
+    const nextInput = container.querySelector('#quick-task-input');
+    if (nextInput) nextInput.focus();
+  });
+
+  // Project filter chips
+  container.querySelectorAll('[data-project]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.selectedProject = btn.dataset.project;
+      app.render();
+    });
+  });
+
+  // Status filter pills
+  container.querySelectorAll('[data-status]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.taskFilter = btn.dataset.status;
+      app.render();
+    });
+  });
+
+  // Clear done button
+  const clearDone = container.querySelector('#btn-clear-done');
+  if (clearDone) {
+    clearDone.addEventListener('click', () => {
+      data.tasks = data.tasks.filter((t) => !t.completed);
+      app.saveAndRender();
+      app.showToast('Cleared completed tasks');
+    });
+  }
+
+  // Task item interactions
+  container.querySelectorAll('.task-card').forEach((card) => {
+    const taskId = card.dataset.taskId;
+    const task = data.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    card.querySelectorAll('[data-action]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const action = el.dataset.action;
+
+        if (action === 'toggle') {
+          app.toggleTaskComplete(task);
+        } else if (action === 'expand') {
+          ui.expandedTaskId = ui.expandedTaskId === taskId ? null : taskId;
+          app.render();
+        } else if (action === 'focus') {
+          app.startFocusForTask(task.id);
+        } else if (action === 'schedule') {
+          app.openBlockModalForTask(task);
+        } else if (action === 'edit') {
+          openTaskEditModal(task, app);
+        } else if (action === 'delete') {
+          data.tasks = data.tasks.filter((t) => t.id !== taskId);
+          app.saveAndRender();
+          app.showToast('Task deleted');
+        }
+      });
+    });
+  });
+}
+
+export function openTaskEditModal(task, app) {
+  const { data } = app;
+  const currentDiff = getTaskDifficulty(task);
+  const html = `
+    <form id="edit-task-form" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="form-field">
+        <label>Task Title</label>
+        <input id="et-title" class="input" type="text" value="${escapeHtml(task.title)}" required />
+      </div>
+
+      <div class="form-field">
+        <label>Notes / Details</label>
+        <textarea id="et-notes" class="textarea" placeholder="Add details, links, or checklist items…">${escapeHtml(task.notes || '')}</textarea>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label>Project</label>
+          <select id="et-project" class="select">
+            ${data.projects.map((p) => `
+              <option value="${escapeHtml(p.id)}" ${p.id === task.projectId ? 'selected' : ''}>
+                ${escapeHtml(p.icon || '•')} ${escapeHtml(p.name)}
+              </option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label>Difficulty (Coins)</label>
+          <select id="et-difficulty" class="select">
+            <option value="easy" ${currentDiff === 'easy' ? 'selected' : ''}>🌱 Easy (10🪙 base)</option>
+            <option value="medium" ${currentDiff === 'medium' ? 'selected' : ''}>⚡ Medium (20🪙 base)</option>
+            <option value="hard" ${currentDiff === 'hard' ? 'selected' : ''}>🔥 Hard (35🪙 base)</option>
+            <option value="epic" ${currentDiff === 'epic' ? 'selected' : ''}>👑 Epic (55🪙 base)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label>Priority</label>
+          <select id="et-priority" class="select">
+            <option value="high" ${task.priority === 'high' ? 'selected' : ''}>🔴 High</option>
+            <option value="medium" ${task.priority === 'medium' ? 'selected' : ''}>🟡 Medium</option>
+            <option value="low" ${task.priority === 'low' ? 'selected' : ''}>🔵 Low</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <label>Due Date</label>
+            <button type="button" id="et-clear-due" style="border:none; background:transparent; color:var(--accent); font-size:10.5px; cursor:pointer; padding:0;">No due date</button>
+          </div>
+          <input id="et-due" class="input" type="date" value="${escapeHtml(task.dueDate || '')}" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label>Reminder Time</label>
+        <input id="et-reminder" class="input" type="time" value="${escapeHtml(task.reminderTime || '')}" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="et-delete" class="btn btn-danger">Delete</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="et-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  `;
+
+  app.openModal('Edit Task', html, (body) => {
+    const form = body.querySelector('#edit-task-form');
+    body.querySelector('#et-title').focus();
+    body.querySelector('#et-clear-due')?.addEventListener('click', () => {
+      body.querySelector('#et-due').value = '';
+    });
+
+    body.querySelector('#et-cancel').addEventListener('click', () => app.closeModal());
+    body.querySelector('#et-delete').addEventListener('click', () => {
+      data.tasks = data.tasks.filter((t) => t.id !== task.id);
+      app.closeModal();
+      app.saveAndRender();
+      app.showToast('Task deleted');
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newTitle = body.querySelector('#et-title').value.trim();
+      if (!newTitle) return;
+
+      const oldReminder = `${task.dueDate}|${task.reminderTime}`;
+      task.title = newTitle;
+      task.notes = body.querySelector('#et-notes').value;
+      task.projectId = body.querySelector('#et-project').value;
+      task.difficulty = body.querySelector('#et-difficulty').value;
+      task.priority = body.querySelector('#et-priority').value;
+      task.dueDate = body.querySelector('#et-due').value;
+      task.reminderTime = body.querySelector('#et-reminder').value;
+      if (`${task.dueDate}|${task.reminderTime}` !== oldReminder) {
+        task.reminded = false;
+      }
+
+      app.closeModal();
+      app.saveAndRender();
+      app.showToast('Task updated');
+    });
+  });
+}

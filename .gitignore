@@ -1,0 +1,10 @@
+node_modules/
+dist/
+hosting/downloads/
+.DS_Store
+*.log
+*.tmp
+.firebase/
+gcal-auth.json
+ai-balancer.json
+client_secret*.json

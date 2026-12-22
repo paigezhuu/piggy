@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Download Piggy — macOS Menu Bar Planner</title>
+  <meta name="description" content="Download Piggy for macOS — your menu bar planner with tasks, time blocking, Pomodoro focus shield, customizable Piggy Bank coins, Firebase cloud sync, and global leaderboards." />
+  <link rel="icon" type="image/png" href="/piggy-icon.png" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-card: rgba(20, 27, 48, 0.78);
+      --bg-subtle: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --pink: #f472a4;
+      --gold: #fbbf24;
+      --accent: #818cf8;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 520px at 50% -120px, rgba(244, 114, 164, 0.22), transparent 62%),
+        radial-gradient(700px 440px at 85% 15%, rgba(99, 102, 241, 0.2), transparent 60%),
+        radial-gradient(600px 400px at 15% 80%, rgba(251, 191, 36, 0.1), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 44px 20px 72px;
+    }
+
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 0 36px;
+    }
+
+    .app-icon {
+      width: 112px;
+      height: 112px;
+      border-radius: 26px;
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.45),
+        0 0 40px rgba(244, 114, 164, 0.25);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .pill.gold {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.32);
+      color: #fde68a;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #ffffff 30%, #fbcfe8 75%, #fde68a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: var(--text-secondary);
+      max-width: 560px;
+    }
+
+    .download-card {
+      width: 100%;
+      max-width: 500px;
+      margin-top: 8px;
+      padding: 20px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.38);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 14px 22px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #f472a4 0%, #ec4899 50%, #8b5cf6 100%);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 10px 28px rgba(236, 72, 153, 0.38);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    }
+
+    .btn-download:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+      box-shadow: 0 14px 34px rgba(236, 72, 153, 0.48);
+    }
+
+    .btn-download:active {
+      transform: translateY(0);
+    }
+
+    .meta-line {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px 12px;
+    }
+
+    .meta-line strong {
+      color: var(--text-secondary);
+    }
+
+    .checksum {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      word-break: break-all;
+      opacity: 0.8;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 34px 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      padding: 16px 18px;
+      border-radius: var(--radius);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(244, 114, 164, 0.18);
+      color: #fbcfe8;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .card h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .card p {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .gatekeeper-box {
+      margin-top: 14px;
+      padding: 15px 18px;
+      border-radius: var(--radius);
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .gatekeeper-box strong {
+      color: #fde68a;
+    }
+
+    .cmd-row {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .cmd-row code {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #e2e8f0;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .btn-copy {
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn-copy:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+
+    .feat-icon {
+      font-size: 22px;
+      margin-bottom: 6px;
+    }
+
+    .footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <img class="app-icon" src="/piggy-icon.png" alt="Piggy App Icon" />
+
+      <div class="badge-row">
+        <span class="pill gold">🪙 Cloud Sync &amp; Global Leaderboards</span>
+        <span class="pill" id="meta-platform">macOS · Apple Silicon (M1–M4)</span>
+      </div>
+
+      <h1>Piggy for macOS</h1>
+      <p class="subtitle">
+        A sleek macOS menu bar planner with tasks, daily time blocking, Pomodoro focus shield,
+        customizable Piggy Bank rewards, Firebase cloud sync, and global rankings.
+      </p>
+
+      <div class="download-card">
+        <a id="download-btn" class="btn-download" href="https://github.com/paigezhuu/piggy/releases/download/v1.0.0/Piggy-1.0.0-mac-arm64.dmg">
+          <span>⬇</span>
+          <span>Download Piggy for Mac (.dmg)</span>
+        </a>
+        <div class="meta-line">
+          <span>Version <strong id="meta-version">1.0.0</strong></span>
+          <span>•</span>
+          <span>Size <strong id="meta-size">Loading…</strong></span>
+          <span>•</span>
+          <span id="meta-os">macOS 12+</span>
+        </div>
+        <div class="checksum" id="meta-sha"></div>
+      </div>
+    </section>
+
+    <h2 class="section-title">⚡ Install in 30 Seconds</h2>
+    <div class="steps-grid">
+      <div class="card">
+        <div class="step-num">1</div>
+        <h3>Open Piggy.dmg</h3>
+        <p>Double-click the downloaded <code>Piggy-1.0.0-mac-arm64.dmg</code> file from your Downloads folder.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">2</div>
+        <h3>Drag to Applications</h3>
+        <p>Drag <strong>Piggy.app</strong> into the <strong>Applications</strong> folder shortcut — no Node.js or Terminal needed.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">3</div>
+        <h3>Sign In to Sync</h3>
+        <p>Click the piggy icon in your top menu bar (or press <strong>⌘⇧P</strong>), then open <strong>⚙ Settings → Account &amp; Cloud Sync</strong>.</p>
+      </div>
+    </div>
+
+    <div class="gatekeeper-box">
+      <strong>First time opening on a new Mac?</strong> Because Piggy is independently packaged without an Apple Developer ID, macOS may say it cannot verify the developer.
+      Right-click <strong>Piggy.app</strong> → <strong>Open</strong> (or allow it in <em>System Settings → Privacy &amp; Security</em>), or run this once in Terminal:
+      <div class="cmd-row">
+        <code id="xattr-cmd">xattr -cr /Applications/Piggy.app &amp;&amp; open /Applications/Piggy.app</code>
+        <button type="button" class="btn-copy" id="btn-copy-cmd">Copy</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">✨ Everything Inside Piggy</h2>
+    <div class="features-grid">
+      <div class="card">
+        <div class="feat-icon">🐷</div>
+        <h3>Piggy Bank &amp; Mystery Packs</h3>
+        <p>Earn coins for finishing tasks early and completing focus sessions, then unlock 50+ hats, outfits, colors, and auras.</p>
+      </div>
+      <div class="card">
+        <div class="feat-icon">🏆</div>
+        <h3>Global Leaderboards</h3>
+        <p>Compete worldwide by <strong>Coin Net Worth</strong> (lifetime coins earned) and <strong>Piggy Level</strong> with live dressed-up Piggy avatars.</p>
+      </div>
+      <div class="card">
+        <div class="feat-icon">☁️</div>
+        <h3>Firebase Cloud Sync</h3>
+        <p>Sign in with Email/Password (or start as a Guest and upgrade later) to keep your tasks, wardrobe, and coins synced across Macs.</p>
+      </div>
+      <div class="card">
+        <div class="feat-icon">🍅</div>
+        <h3>Pomodoro &amp; Focus Shield</h3>
+        <p>Live menu bar countdown, automatic distraction blocking for apps &amp; websites, and quiet mode during focus blocks.</p>
+      </div>
+      <div class="card">
+        <div class="feat-icon">📅</div>
+        <h3>Schedule &amp; Google Calendar</h3>
+        <p>Visual daily timeline with iCal or two-way Google Calendar sync plus quick-add time blocks from any task.</p>
+      </div>
+      <div class="card">
+        <div class="feat-icon">🎵</div>
+        <h3>Spotify Mini-Bar &amp; Budget</h3>
+        <p>Control Spotify right from the popover and track monthly spending alongside your Piggy reward goals.</p>
+      </div>
+    </div>
+
+    <footer class="footer">
+      Hosted on Firebase Hosting · Piggy Cloud Project (<code>piggy-planner-cmtwl</code>)
+    </footer>
+  </main>
+
+  <script>
+    (async function () {
+      try {
+        const res = await fetch('/release.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const meta = await res.json();
+        if (meta.version) document.getElementById('meta-version').textContent = meta.version;
+        if (meta.sizeFormatted) document.getElementById('meta-size').textContent = meta.sizeFormatted;
+        if (meta.minMacOS) document.getElementById('meta-os').textContent = meta.minMacOS;
+        if (meta.platform) document.getElementById('meta-platform').textContent = meta.platform;
+        if (meta.downloadUrl) document.getElementById('download-btn').href = meta.downloadUrl;
+        if (meta.sha256) {
+          document.getElementById('meta-sha').textContent = 'SHA-256: ' + meta.sha256.slice(0, 20) + '…';
+          document.getElementById('meta-sha').title = meta.sha256;
+        }
+      } catch (_) {}
+
+      const copyBtn = document.getElementById('btn-copy-cmd');
+      copyBtn.addEventListener('click', async () => {
+        const txt = document.getElementById('xattr-cmd').textContent;
+        try {
+          await navigator.clipboard.writeText(txt);
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
+        } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>

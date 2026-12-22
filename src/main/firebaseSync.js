@@ -1,0 +1,720 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { initializeApp } = require('firebase/app');
+const {
+  initializeAuth,
+  signInAnonymously,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  linkWithCredential,
+  EmailAuthProvider,
+  updateProfile,
+  signOut,
+  onAuthStateChanged
+} = require('firebase/auth');
+const {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp
+} = require('firebase/firestore');
+const {
+  execute,
+  descending
+} = require('firebase/firestore/pipelines');
+
+const { firebaseConfig, FIRESTORE_DATABASE_ID } = require('./firebaseConfig');
+
+const PIGGY_LEVELS = [
+  { level: 1, title: 'Baby Piglet', min: 0, max: 100 },
+  { level: 2, title: 'Happy Oinker', min: 100, max: 300 },
+  { level: 3, title: 'Cozy Snout', min: 300, max: 700 },
+  { level: 4, title: 'Star Piggy', min: 700, max: 1500 },
+  { level: 5, title: 'Golden Hog', min: 1500, max: 3000 },
+  { level: 6, title: 'Legendary Pig', min: 3000, max: 6000 }
+];
+
+function getLevelInfo(coinNetWorth = 0) {
+  const safeCoins = Math.max(0, Math.round(Number(coinNetWorth) || 0));
+  let current = PIGGY_LEVELS[0];
+  for (const lvl of PIGGY_LEVELS) {
+    if (safeCoins >= lvl.min) current = lvl;
+  }
+  return current;
+}
+
+function clampInt(val, min, max) {
+  const n = Math.round(Number(val) || 0);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeString(val, maxLen, fallback = '') {
+  const cleaned = String(val == null ? '' : val).trim().slice(0, maxLen);
+  return cleaned || fallback;
+}
+
+function sanitizeEquipped(equipped) {
+  const src = equipped && typeof equipped === 'object' ? equipped : {};
+  return {
+    hat: sanitizeString(src.hat, 40, ''),
+    face: sanitizeString(src.face, 40, ''),
+    accessory: sanitizeString(src.accessory, 40, ''),
+    color: sanitizeString(src.color, 40, 'color_pink'),
+    aura: sanitizeString(src.aura, 40, '')
+  };
+}
+
+function encodeSecret(safeStorageRef, str) {
+  if (!str) return '';
+  try {
+    if (safeStorageRef && safeStorageRef.isEncryptionAvailable()) {
+      return 'enc:' + safeStorageRef.encryptString(str).toString('base64');
+    }
+  } catch (_) {}
+  return str;
+}
+
+function decodeSecret(safeStorageRef, str) {
+  if (!str) return '';
+  if (str.startsWith('enc:')) {
+    try {
+      if (safeStorageRef && safeStorageRef.isEncryptionAvailable()) {
+        return safeStorageRef.decryptString(Buffer.from(str.slice(4), 'base64'));
+      }
+    } catch (_) {
+      return '';
+    }
+  }
+  return str;
+}
+
+function createEncryptedFilePersistence(filePath, safeStorageRef) {
+  let cache = null;
+
+  function readStore() {
+    if (cache !== null) return cache;
+    try {
+      if (!fs.existsSync(filePath)) {
+        cache = {};
+        return cache;
+      }
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      const decoded = decodeSecret(safeStorageRef, raw.trim());
+      cache = decoded ? JSON.parse(decoded) : {};
+    } catch (_) {
+      cache = {};
+    }
+    return cache;
+  }
+
+  function writeStore(obj) {
+    cache = obj;
+    try {
+      const dir = path.dirname(filePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const encoded = encodeSecret(safeStorageRef, JSON.stringify(obj));
+      const tmpPath = `${filePath}.tmp`;
+      fs.writeFileSync(tmpPath, encoded, 'utf-8');
+      fs.renameSync(tmpPath, filePath);
+    } catch (err) {
+      console.error('Failed to persist Firebase Auth session:', err);
+    }
+  }
+
+  return class ElectronFilePersistence {
+    constructor() {
+      this.type = 'LOCAL';
+    }
+    async _isAvailable() {
+      return true;
+    }
+    async _set(key, value) {
+      const store = readStore();
+      store[key] = value;
+      writeStore(store);
+    }
+    async _get(key) {
+      const store = readStore();
+      const val = store[key];
+      return val === undefined ? null : val;
+    }
+    async _remove(key) {
+      const store = readStore();
+      delete store[key];
+      writeStore(store);
+    }
+    _addListener() {}
+    _removeListener() {}
+  };
+}
+
+function formatAuthError(err) {
+  const code = err && err.code ? String(err.code) : '';
+  const map = {
+    'auth/email-already-in-use': 'That email is already registered. Try signing in instead.',
+    'auth/invalid-email': 'Please enter a valid email address.',
+    'auth/weak-password': 'Password must be at least 6 characters.',
+    'auth/wrong-password': 'Incorrect email or password.',
+    'auth/user-not-found': 'No account found with that email.',
+    'auth/invalid-credential': 'Incorrect email or password.',
+    'auth/credential-already-in-use': 'That email is already linked to another Piggy account.',
+    'auth/network-request-failed': 'Network error — check your internet connection.',
+    'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.'
+  };
+  return map[code] || (err && err.message) || 'Firebase operation failed.';
+}
+
+class FirebaseSyncService {
+  constructor({ userDataDir, safeStorageRef, mergeData, onStatusChanged } = {}) {
+    this.userDataDir = userDataDir;
+    this.safeStorageRef = safeStorageRef || null;
+    this.mergeData = typeof mergeData === 'function' ? mergeData : (d) => d;
+    this.onStatusChanged = typeof onStatusChanged === 'function' ? onStatusChanged : () => {};
+
+    this.authStorePath = path.join(userDataDir, 'firebase-auth-session.dat');
+    this.metaStorePath = path.join(userDataDir, 'firebase-sync-meta.json');
+
+    this.meta = this.loadMeta();
+    this.syncing = false;
+    this.lastError = null;
+    this.initialized = false;
+
+    const persistence = createEncryptedFilePersistence(this.authStorePath, this.safeStorageRef);
+    this.firebaseApp = initializeApp(firebaseConfig);
+    this.auth = initializeAuth(this.firebaseApp, { persistence });
+    this.db = getFirestore(this.firebaseApp, FIRESTORE_DATABASE_ID);
+
+    onAuthStateChanged(this.auth, () => {
+      this.emitStatus();
+    });
+  }
+
+  loadMeta() {
+    const defaults = {
+      leaderboardOptIn: true,
+      displayName: '',
+      lastSyncedAt: 0,
+      lastCloudUpdatedAt: 0
+    };
+    try {
+      if (!fs.existsSync(this.metaStorePath)) return defaults;
+      const raw = JSON.parse(fs.readFileSync(this.metaStorePath, 'utf-8'));
+      return { ...defaults, ...raw };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  saveMeta() {
+    try {
+      const dir = path.dirname(this.metaStorePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${this.metaStorePath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.meta, null, 2), 'utf-8');
+      fs.renameSync(tmp, this.metaStorePath);
+    } catch (err) {
+      console.error('Failed to save firebase sync meta:', err);
+    }
+  }
+
+  async init() {
+    if (this.initialized) return this.getStatus();
+    try {
+      await this.auth.authStateReady();
+      if (this.auth.currentUser) {
+        await this.refreshUserProfileMeta().catch(() => {});
+      }
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+    }
+    this.initialized = true;
+    this.emitStatus();
+    return this.getStatus();
+  }
+
+  emitStatus() {
+    this.onStatusChanged(this.getStatus());
+  }
+
+  getStatus() {
+    const u = this.auth.currentUser;
+    return {
+      configured: true,
+      projectId: firebaseConfig.projectId,
+      databaseId: FIRESTORE_DATABASE_ID,
+      signedIn: Boolean(u),
+      user: u
+        ? {
+            uid: u.uid,
+            email: u.email || '',
+            displayName: u.displayName || this.meta.displayName || '',
+            isAnonymous: Boolean(u.isAnonymous)
+          }
+        : null,
+      leaderboardOptIn: this.meta.leaderboardOptIn !== false,
+      lastSyncedAt: this.meta.lastSyncedAt || 0,
+      lastCloudUpdatedAt: this.meta.lastCloudUpdatedAt || 0,
+      syncing: this.syncing,
+      lastError: this.lastError
+    };
+  }
+
+  async refreshUserProfileMeta() {
+    const u = this.auth.currentUser;
+    if (!u) return null;
+    const snap = await getDoc(doc(this.db, 'users', u.uid));
+    if (snap.exists()) {
+      const d = snap.data();
+      if (typeof d.leaderboardOptIn === 'boolean') {
+        this.meta.leaderboardOptIn = d.leaderboardOptIn;
+      }
+      if (typeof d.displayName === 'string' && d.displayName) {
+        this.meta.displayName = d.displayName;
+      }
+      this.saveMeta();
+      return d;
+    }
+    return null;
+  }
+
+  async ensureUserProfileDoc(plannerData, overrides = {}) {
+    const u = this.auth.currentUser;
+    if (!u) throw new Error('Not signed in.');
+
+    const userRef = doc(this.db, 'users', u.uid);
+    const existing = await getDoc(userRef);
+
+    const g = (plannerData && plannerData.gamification) || {};
+    const piggyName = sanitizeString(overrides.piggyName || g.piggyName, 24, 'Piggie');
+    const fallbackName = u.displayName || this.meta.displayName || (u.email ? u.email.split('@')[0] : '');
+    const displayName = sanitizeString(
+      overrides.displayName !== undefined ? overrides.displayName : fallbackName,
+      32,
+      ''
+    );
+    const leaderboardOptIn =
+      typeof overrides.leaderboardOptIn === 'boolean'
+        ? overrides.leaderboardOptIn
+        : this.meta.leaderboardOptIn !== false;
+
+    this.meta.displayName = displayName;
+    this.meta.leaderboardOptIn = leaderboardOptIn;
+    this.saveMeta();
+
+    if (existing.exists()) {
+      await updateDoc(userRef, {
+        displayName,
+        piggyName,
+        leaderboardOptIn,
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await setDoc(userRef, {
+        uid: u.uid,
+        displayName,
+        piggyName,
+        leaderboardOptIn,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Authentication
+  // ---------------------------------------------------------------------------
+  async signInAnonymous(plannerData) {
+    this.lastError = null;
+    try {
+      await signInAnonymously(this.auth);
+      await this.ensureUserProfileDoc(plannerData);
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async signUpEmail({ email, password, displayName = '' }, plannerData) {
+    this.lastError = null;
+    try {
+      const cleanEmail = String(email || '').trim();
+      const cred = await createUserWithEmailAndPassword(this.auth, cleanEmail, String(password || ''));
+      const cleanName = sanitizeString(displayName, 32, '');
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
+      }
+      await this.ensureUserProfileDoc(plannerData, { displayName: cleanName });
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async signInEmail({ email, password }) {
+    this.lastError = null;
+    try {
+      const cleanEmail = String(email || '').trim();
+      await signInWithEmailAndPassword(this.auth, cleanEmail, String(password || ''));
+      await this.refreshUserProfileMeta().catch(() => {});
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async upgradeGuestToEmail({ email, password, displayName = '' }, plannerData) {
+    this.lastError = null;
+    const u = this.auth.currentUser;
+    if (!u || !u.isAnonymous) {
+      return { ok: false, error: 'You are not currently in Guest mode.' };
+    }
+    try {
+      const cleanEmail = String(email || '').trim();
+      const credential = EmailAuthProvider.credential(cleanEmail, String(password || ''));
+      const res = await linkWithCredential(u, credential);
+      const cleanName = sanitizeString(displayName, 32, '');
+      if (cleanName) {
+        await updateProfile(res.user, { displayName: cleanName });
+      }
+      await this.ensureUserProfileDoc(plannerData, { displayName: cleanName });
+      if (this.meta.leaderboardOptIn !== false && plannerData) {
+        await this.publishLeaderboardEntry(plannerData);
+      }
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async signOutUser() {
+    this.lastError = null;
+    try {
+      await signOut(this.auth);
+      this.meta.lastSyncedAt = 0;
+      this.meta.lastCloudUpdatedAt = 0;
+      this.saveMeta();
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async updatePreferences({ displayName, leaderboardOptIn }, plannerData) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Sign in first to update cloud preferences.' };
+    this.lastError = null;
+    try {
+      const cleanName = displayName !== undefined ? sanitizeString(displayName, 32, '') : undefined;
+      if (cleanName !== undefined && cleanName !== (u.displayName || '')) {
+        await updateProfile(u, { displayName: cleanName });
+      }
+      await this.ensureUserProfileDoc(plannerData, {
+        ...(cleanName !== undefined ? { displayName: cleanName } : {}),
+        ...(typeof leaderboardOptIn === 'boolean' ? { leaderboardOptIn } : {})
+      });
+
+      if (this.meta.leaderboardOptIn !== false) {
+        if (plannerData) await this.publishLeaderboardEntry(plannerData);
+      } else {
+        await deleteDoc(doc(this.db, 'leaderboard', u.uid)).catch(() => {});
+      }
+
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cloud Sync (users/{uid}/sync/planner) + Leaderboard Publishing
+  // ---------------------------------------------------------------------------
+  buildCloudPayload(plannerData) {
+    // Strip volatile machine-local Google Calendar caches; keep everything user-owned
+    const { syncedEvents, syncedCalendarMeta, ...portable } = plannerData || {};
+    return portable;
+  }
+
+  buildLeaderboardDoc(plannerData) {
+    const u = this.auth.currentUser;
+    const g = (plannerData && plannerData.gamification) || {};
+    const coinNetWorth = clampInt(g.lifetimeCoins, 0, 100000000);
+    const currentCoins = clampInt(Math.min(Number(g.coins) || 0, coinNetWorth), 0, coinNetWorth);
+    const lvl = getLevelInfo(coinNetWorth);
+    const unlockedCount = clampInt(
+      Array.isArray(g.unlockedItems) && g.unlockedItems.length > 0 ? g.unlockedItems.length : 1,
+      1,
+      500
+    );
+
+    return {
+      uid: u.uid,
+      piggyName: sanitizeString(g.piggyName, 24, 'Piggie'),
+      displayName: sanitizeString(u.displayName || this.meta.displayName, 32, ''),
+      coinNetWorth,
+      level: lvl.level,
+      levelTitle: lvl.title,
+      currentCoins,
+      streakDays: clampInt(g.streakDays, 0, 36500),
+      unlockedCount,
+      equipped: sanitizeEquipped(g.equipped),
+      isAnonymous: Boolean(u.isAnonymous),
+      updatedAt: serverTimestamp()
+    };
+  }
+
+  async publishLeaderboardEntry(plannerData) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Not signed in.' };
+    if (this.meta.leaderboardOptIn === false) {
+      await deleteDoc(doc(this.db, 'leaderboard', u.uid)).catch(() => {});
+      return { ok: true, optedOut: true };
+    }
+    const entry = this.buildLeaderboardDoc(plannerData);
+    await setDoc(doc(this.db, 'leaderboard', u.uid), entry);
+    return { ok: true };
+  }
+
+  async pushSync(plannerData, { updatedAt = Date.now() } = {}) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Not signed in.' };
+
+    this.syncing = true;
+    this.lastError = null;
+    this.emitStatus();
+
+    try {
+      const g = (plannerData && plannerData.gamification) || {};
+      const coinNetWorth = clampInt(g.lifetimeCoins, 0, 100000000);
+      const lvl = getLevelInfo(coinNetWorth);
+      const piggyName = sanitizeString(g.piggyName, 24, 'Piggie');
+      const deviceName = sanitizeString(os.hostname(), 80, 'Mac');
+
+      const portable = this.buildCloudPayload(plannerData);
+      const payloadJson = JSON.stringify(portable);
+      if (payloadJson.length > 850000) {
+        throw new Error('Planner data exceeds the 850 KB cloud sync limit.');
+      }
+
+      const syncRef = doc(this.db, 'users', u.uid, 'sync', 'planner');
+      await setDoc(syncRef, {
+        schemaVersion: 1,
+        updatedAt,
+        serverUpdatedAt: serverTimestamp(),
+        deviceName,
+        piggyName,
+        coinNetWorth,
+        level: lvl.level,
+        payloadJson
+      });
+
+      await this.ensureUserProfileDoc(plannerData);
+
+      if (this.meta.leaderboardOptIn !== false) {
+        await this.publishLeaderboardEntry(plannerData);
+      }
+
+      this.meta.lastSyncedAt = Date.now();
+      this.meta.lastCloudUpdatedAt = updatedAt;
+      this.saveMeta();
+      this.syncing = false;
+      this.emitStatus();
+      return { ok: true, updatedAt, status: this.getStatus() };
+    } catch (err) {
+      this.syncing = false;
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async pullSync(existingLocalData = null) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Not signed in.' };
+
+    this.syncing = true;
+    this.lastError = null;
+    this.emitStatus();
+
+    try {
+      await this.refreshUserProfileMeta().catch(() => {});
+      const syncRef = doc(this.db, 'users', u.uid, 'sync', 'planner');
+      const snap = await getDoc(syncRef);
+
+      this.syncing = false;
+      if (!snap.exists()) {
+        this.emitStatus();
+        return { ok: true, exists: false, status: this.getStatus() };
+      }
+
+      const remote = snap.data();
+      const parsed = JSON.parse(remote.payloadJson);
+      // Preserve local-only Google Calendar caches when applying cloud snapshot
+      if (existingLocalData) {
+        parsed.syncedEvents = existingLocalData.syncedEvents || [];
+        parsed.syncedCalendarMeta = existingLocalData.syncedCalendarMeta || parsed.syncedCalendarMeta;
+      }
+      const merged = this.mergeData(parsed);
+
+      this.meta.lastSyncedAt = Date.now();
+      this.meta.lastCloudUpdatedAt = Number(remote.updatedAt) || Date.now();
+      this.saveMeta();
+      this.emitStatus();
+
+      return {
+        ok: true,
+        exists: true,
+        updatedAt: Number(remote.updatedAt) || 0,
+        deviceName: remote.deviceName || '',
+        data: merged,
+        status: this.getStatus()
+      };
+    } catch (err) {
+      this.syncing = false;
+      this.lastError = formatAuthError(err);
+      this.emitStatus();
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  async smartSync(localData, { preferCloud = false } = {}) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Not signed in.' };
+
+    const pullRes = await this.pullSync(localData);
+    if (!pullRes.ok) return pullRes;
+
+    if (!pullRes.exists) {
+      const pushRes = await this.pushSync(localData);
+      if (!pushRes.ok) return pushRes;
+      return { ok: true, action: 'pushed', updatedAt: pushRes.updatedAt, status: this.getStatus() };
+    }
+
+    const localUpdatedAt = Number(localData && localData.cloudUpdatedAt) || 0;
+    const remoteUpdatedAt = Number(pullRes.updatedAt) || 0;
+
+    if (preferCloud || remoteUpdatedAt > localUpdatedAt) {
+      if (this.meta.leaderboardOptIn !== false) {
+        await this.publishLeaderboardEntry(pullRes.data).catch(() => {});
+      }
+      return {
+        ok: true,
+        action: 'pulled',
+        updatedAt: remoteUpdatedAt,
+        deviceName: pullRes.deviceName,
+        data: pullRes.data,
+        status: this.getStatus()
+      };
+    }
+
+    const pushRes = await this.pushSync(localData, { updatedAt: Math.max(Date.now(), localUpdatedAt) });
+    if (!pushRes.ok) return pushRes;
+    return { ok: true, action: 'pushed', updatedAt: pushRes.updatedAt, status: this.getStatus() };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Global Leaderboards (Firestore Enterprise Pipelines)
+  // ---------------------------------------------------------------------------
+  async fetchLeaderboard({ sortBy = 'coinNetWorth', limitCount = 50 } = {}) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Sign in (or continue as Guest) to view Global Leaderboards.' };
+
+    const safeLimit = clampInt(limitCount, 1, 100);
+    const mode = sortBy === 'level' ? 'level' : 'coinNetWorth';
+
+    try {
+      const basePipeline = this.db.pipeline().collection('leaderboard');
+      const sortedPipeline =
+        mode === 'level'
+          ? basePipeline.sort(descending('level'), descending('coinNetWorth')).limit(safeLimit)
+          : basePipeline.sort(descending('coinNetWorth'), descending('level')).limit(safeLimit);
+
+      const snapshot = await execute(sortedPipeline);
+
+      const entries = snapshot.results.map((res, index) => {
+        const d = res.data();
+        const uid = d.uid || res.id;
+        return {
+          rank: index + 1,
+          uid,
+          piggyName: d.piggyName || 'Piggie',
+          displayName: d.displayName || '',
+          coinNetWorth: Number(d.coinNetWorth) || 0,
+          level: Number(d.level) || 1,
+          levelTitle: d.levelTitle || getLevelInfo(d.coinNetWorth).title,
+          currentCoins: Number(d.currentCoins) || 0,
+          streakDays: Number(d.streakDays) || 0,
+          unlockedCount: Number(d.unlockedCount) || 1,
+          equipped: sanitizeEquipped(d.equipped),
+          isAnonymous: Boolean(d.isAnonymous),
+          updatedAtMs:
+            d.updatedAt && typeof d.updatedAt.toMillis === 'function' ? d.updatedAt.toMillis() : 0,
+          isMe: uid === u.uid
+        };
+      });
+
+      let myEntry = entries.find((e) => e.isMe) || null;
+      if (!myEntry) {
+        const mySnap = await getDoc(doc(this.db, 'leaderboard', u.uid));
+        if (mySnap.exists()) {
+          const d = mySnap.data();
+          myEntry = {
+            rank: null,
+            uid: u.uid,
+            piggyName: d.piggyName || 'Piggie',
+            displayName: d.displayName || '',
+            coinNetWorth: Number(d.coinNetWorth) || 0,
+            level: Number(d.level) || 1,
+            levelTitle: d.levelTitle || getLevelInfo(d.coinNetWorth).title,
+            currentCoins: Number(d.currentCoins) || 0,
+            streakDays: Number(d.streakDays) || 0,
+            unlockedCount: Number(d.unlockedCount) || 1,
+            equipped: sanitizeEquipped(d.equipped),
+            isAnonymous: Boolean(d.isAnonymous),
+            updatedAtMs:
+              d.updatedAt && typeof d.updatedAt.toMillis === 'function' ? d.updatedAt.toMillis() : 0,
+            isMe: true
+          };
+        }
+      }
+
+      return {
+        ok: true,
+        sortBy: mode,
+        entries,
+        myEntry,
+        totalListed: entries.length,
+        fetchedAt: Date.now()
+      };
+    } catch (err) {
+      return { ok: false, error: formatAuthError(err) };
+    }
+  }
+}
+
+module.exports = {
+  FirebaseSyncService,
+  getLevelInfo
+};

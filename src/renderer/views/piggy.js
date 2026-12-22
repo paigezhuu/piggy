@@ -1,0 +1,970 @@
+import { escapeHtml, formatRelativeTime, getTodayKey, shiftDateKey, parseDateKey } from '../utils/dates.js';
+import { getPiggyLevelInfo } from '../utils/coins.js';
+import {
+  renderPigSVG,
+  COSTUME_ITEMS,
+  ITEM_BY_ID,
+  COSTUME_PACKS,
+  RARITY_META,
+  RARITY_ORDER,
+  isPackAvailable,
+  getPackTimeLeftLabel,
+  getPackDropOdds,
+  rollPackItem
+} from '../utils/pigCostumes.js';
+import { playChime } from '../utils/sound.js';
+
+export { renderPigSVG };
+
+const SLOT_TABS = [
+  ['hat', '🎩 Hats'],
+  ['face', '🕶️ Face'],
+  ['accessory', '🧣 Outfits'],
+  ['color', '🎨 Colors'],
+  ['aura', '✨ Auras']
+];
+
+const SLOT_LABELS = {
+  hat: 'Hat',
+  face: 'Face',
+  accessory: 'Outfit',
+  color: 'Pig Color',
+  aura: 'Aura'
+};
+
+function ensureWardrobeDefaults(g) {
+  if (!Array.isArray(g.unlockedItems)) g.unlockedItems = ['color_pink'];
+  if (!g.unlockedItems.includes('color_pink')) g.unlockedItems.unshift('color_pink');
+  g.equipped = {
+    hat: '',
+    face: '',
+    accessory: '',
+    color: 'color_pink',
+    aura: '',
+    ...(g.equipped || {})
+  };
+}
+
+function renderRarityBadge(rarity) {
+  const meta = RARITY_META[rarity] || RARITY_META.common;
+  if (rarity === 'mythic') {
+    return `<span class="rarity-tag mythic">✦ MYTHIC</span>`;
+  }
+  return `
+    <span class="rarity-tag" style="color:${meta.color}; background:${meta.color}1e; border-color:${meta.color}48;">
+      ${meta.label}
+    </span>
+  `;
+}
+
+function renderWeeklyCoinsChartSVG(dailyEarnedByDate = {}) {
+  const today = getTodayKey();
+  const days = [];
+  for (let i = -6; i <= 0; i++) {
+    const dk = shiftDateKey(today, i);
+    const dt = parseDateKey(dk);
+    const label = dt ? dt.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2) : '';
+    days.push({ dk, label, coins: Number(dailyEarnedByDate[dk]) || 0, isToday: i === 0 });
+  }
+
+  const maxVal = Math.max(40, ...days.map((d) => d.coins));
+  const w = 360;
+  const h = 92;
+  const padL = 8;
+  const padR = 8;
+  const padT = 18;
+  const padB = 18;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const colW = plotW / days.length;
+  const barW = 24;
+
+  const bars = days.map((d, idx) => {
+    const cx = padL + idx * colW + colW / 2;
+    const bh = Math.max(d.coins > 0 ? 5 : 3, (d.coins / maxVal) * plotH);
+    const y = padT + plotH - bh;
+    const fill = d.isToday ? 'url(#coinBarToday)' : d.coins > 0 ? 'rgba(250, 204, 21, 0.52)' : 'var(--bg-subtle)';
+    return `
+      <g>
+        <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="5" fill="${fill}">
+          <title>${d.dk}: ${d.coins} coins</title>
+        </rect>
+        ${d.coins > 0 ? `
+          <text x="${cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="${d.isToday ? '#fbbf24' : 'var(--text-secondary)'}" font-size="9" font-weight="700">
+            ${d.coins}
+          </text>
+        ` : ''}
+        <text x="${cx.toFixed(1)}" y="${h - 4}" text-anchor="middle" fill="${d.isToday ? 'var(--text-primary)' : 'var(--text-muted)'}" font-size="9.5" font-weight="${d.isToday ? '700' : '500'}">
+          ${d.label}
+        </text>
+      </g>
+    `;
+  }).join('');
+
+  const weekTotal = days.reduce((s, d) => s + d.coins, 0);
+  return `
+    <div class="chart-card" style="margin-bottom:9px;">
+      <div class="chart-key-row" style="margin-bottom:2px;">
+        <span style="font-weight:700; color:var(--text-primary);">🪙 7-Day Coin Earnings</span>
+        <span style="color:#fbbf24; font-weight:700;">${weekTotal}🪙 this week</span>
+      </div>
+      <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">
+        <defs>
+          <linearGradient id="coinBarToday" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fde047" />
+            <stop offset="100%" stop-color="#f59e0b" />
+          </linearGradient>
+        </defs>
+        ${bars}
+      </svg>
+    </div>
+  `;
+}
+
+export function renderPiggyView(container, app) {
+  const { data, ui } = app;
+  const g = data.gamification;
+  ensureWardrobeDefaults(g);
+
+  const now = new Date();
+  const today = getTodayKey(now);
+  const lvl = getPiggyLevelInfo(g.lifetimeCoins || 0);
+  const earnedToday = (g.dailyEarnedByDate && g.dailyEarnedByDate[today]) || 0;
+  const shopTab = ui.piggyShopTab || 'packs'; // 'packs' | 'closet' | 'stats'
+  const closetSlot = ui.piggyClosetSlot || 'hat';
+
+  const unlockedSet = new Set(g.unlockedItems);
+  const availablePacks = COSTUME_PACKS.filter((p) => isPackAvailable(p, now));
+  const seasonalPacks = availablePacks.filter((p) => p.seasonal);
+  const standardPacks = availablePacks.filter((p) => !p.seasonal);
+
+  const xmasActive = seasonalPacks.some((p) => p.id === 'pack_christmas_2026');
+  const visibleCollectibles = COSTUME_ITEMS.filter(
+    (item) => !item.seasonal || xmasActive || unlockedSet.has(item.id)
+  );
+  const ownedCount = visibleCollectibles.filter((i) => unlockedSet.has(i.id)).length;
+  const slotItems = visibleCollectibles
+    .filter((i) => i.slot === closetSlot)
+    .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
+
+  let mood = 'happy';
+  let speech = 'Preview any pack to try on costumes before opening!';
+  if (ui.piggyCelebrateUntil && Date.now() < ui.piggyCelebrateUntil) {
+    mood = 'celebrate';
+    speech = ui.piggyLastMessage || 'Oink! Looking stylish!';
+  } else if (earnedToday > 0) {
+    speech = `+${earnedToday}🪙 earned today · ${lvl.toNext > 0 ? `${lvl.toNext}🪙 to Lv.${lvl.level + 1}` : 'Max level!'}`;
+  }
+
+  container.innerHTML = `
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+      <strong style="font-size:13.5px;">🐷 ${escapeHtml(g.piggyName || 'Piggie')}’s Shop & Closet</strong>
+      <button id="btn-back-piggy" class="btn btn-sm">← Back</button>
+    </div>
+
+    <!-- Customizable Pig Hero -->
+    <div class="piggy-hero">
+      <div class="piggy-stage">
+        ${renderPigSVG(mood, g.equipped, 96, 86)}
+      </div>
+
+      <div class="piggy-info">
+        <div class="piggy-name-row">
+          <button id="btn-rename-piggy" class="piggy-name-btn" title="Click to rename your pig">
+            ${escapeHtml(g.piggyName || 'Piggie')} ✎
+          </button>
+          <span class="piggy-lvl-badge" title="Lifetime coins earned: ${g.lifetimeCoins || 0}🪙">
+            Lv.${lvl.level} ${escapeHtml(lvl.title)}
+          </span>
+        </div>
+
+        <div class="piggy-balance-row">
+          <span class="piggy-coin-big">🪙 ${g.coins}</span>
+          <span class="piggy-streak-pill" title="Daily task completion streak">🔥 ${g.streakDays || 0}d</span>
+          <span style="font-size:10.5px; color:var(--text-muted);">${ownedCount}/${visibleCollectibles.length}</span>
+        </div>
+
+        <div class="piggy-xp-bar" title="${lvl.toNext > 0 ? `${lvl.toNext} more lifetime coins to Lv.${lvl.level + 1}` : 'Max Level reached!'}">
+          <div class="piggy-xp-fill" style="width:${lvl.progress}%"></div>
+        </div>
+        <div class="piggy-speech">"${escapeHtml(speech)}"</div>
+      </div>
+    </div>
+
+    <!-- Shop Navigation -->
+    <div class="mode-switcher" style="grid-template-columns: repeat(4, 1fr); margin-bottom:9px;">
+      <button class="mode-btn ${shopTab === 'packs' ? 'active' : ''}" data-shop-tab="packs">
+        🎁 Packs
+      </button>
+      <button class="mode-btn ${shopTab === 'closet' ? 'active' : ''}" data-shop-tab="closet">
+        👕 Closet
+      </button>
+      <button class="mode-btn ${shopTab === 'leaderboard' ? 'active' : ''}" data-shop-tab="leaderboard">
+        🏆 Ranks
+      </button>
+      <button class="mode-btn ${shopTab === 'stats' ? 'active' : ''}" data-shop-tab="stats">
+        📊 Coins
+      </button>
+    </div>
+
+    ${shopTab === 'packs' ? `
+      <!-- Limited-Time Seasonal Christmas Pack (disappears Jan 1, 2027) -->
+      ${seasonalPacks.map((pack) => {
+        const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
+        const collected = pack.pool.length - remaining.length;
+        const isComplete = remaining.length === 0;
+        const canAfford = !isComplete && g.coins >= pack.coins;
+        const timeLeft = getPackTimeLeftLabel(pack, now);
+        return `
+          <div class="seasonal-pack-card ${isComplete ? 'complete' : ''}">
+            <div class="seasonal-top">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:26px;">${pack.icon}</span>
+                <div>
+                  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                    <strong style="font-size:13px;">${escapeHtml(pack.name)}</strong>
+                    <span class="seasonal-badge">⏳ ${escapeHtml(timeLeft)}</span>
+                  </div>
+                  <div style="font-size:10.5px; color:var(--text-secondary); margin-top:1px;">
+                    ${escapeHtml(pack.desc)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="seasonal-footer">
+              <span style="font-size:10.5px; color:var(--text-secondary);">
+                ${collected}/${pack.pool.length} collected · Disappears Jan 1, 2027
+              </span>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="btn btn-sm" data-preview-pack="${pack.id}">👁 Preview</button>
+                <button
+                  type="button"
+                  class="btn btn-sm ${canAfford ? 'btn-gold' : ''}"
+                  data-open-pack="${pack.id}"
+                  ${isComplete || !canAfford ? 'disabled' : ''}
+                >
+                  ${isComplete ? '✓ Complete' : `Open ${pack.coins}🪙`}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+
+      <!-- Standard Mystery Packs -->
+      <div class="section-label" style="margin-top:4px;">Mystery Packs (No Duplicates!)</div>
+      <div class="pack-grid-2">
+        ${standardPacks.map((pack) => {
+          const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
+          const collected = pack.pool.length - remaining.length;
+          const isComplete = remaining.length === 0;
+          const canAfford = !isComplete && g.coins >= pack.coins;
+          const isMythicPack = pack.id === 'pack_mythic';
+          return `
+            <div class="pack-card ${canAfford ? 'affordable' : ''} ${isComplete ? 'complete' : ''} ${isMythicPack ? 'mythic-pack' : ''}" style="--pack-accent:${pack.accent};">
+              <div class="pack-icon">${pack.icon}</div>
+              <div class="pack-name">${escapeHtml(pack.name)}</div>
+              <div class="pack-desc">${escapeHtml(pack.desc)}</div>
+              <div class="pack-progress">${collected}/${pack.pool.length} unlocked</div>
+              <div class="pack-btn-row">
+                <button type="button" class="btn btn-sm" data-preview-pack="${pack.id}" title="Preview all items & rarities">👁</button>
+                <button
+                  type="button"
+                  class="btn btn-sm ${canAfford ? 'btn-gold' : ''}"
+                  data-open-pack="${pack.id}"
+                  style="flex:1;"
+                  ${isComplete || !canAfford ? 'disabled' : ''}
+                >
+                  ${isComplete ? '✓ Done' : `${pack.coins}🪙`}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : shopTab === 'closet' ? `
+      <!-- Dress-Up Closet -->
+      <div class="h-scroll" style="margin-bottom:8px;">
+        ${SLOT_TABS.map(([slot, label]) => `
+          <button class="chip ${closetSlot === slot ? 'active' : ''}" data-closet-slot="${slot}">
+            ${label}
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="closet-grid">
+        ${closetSlot !== 'color' ? `
+          <button
+            type="button"
+            class="closet-item owned ${!g.equipped[closetSlot] ? 'equipped' : ''}"
+            data-equip-slot="${closetSlot}"
+            data-equip-id=""
+          >
+            <span class="closet-icon">🚫</span>
+            <span class="closet-name">None</span>
+          </button>
+        ` : ''}
+
+        ${slotItems.map((item) => {
+          const owned = unlockedSet.has(item.id);
+          const isEquipped = g.equipped[item.slot] === item.id;
+          const rMeta = RARITY_META[item.rarity] || RARITY_META.common;
+          return `
+            <button
+              type="button"
+              class="closet-item ${owned ? 'owned' : 'locked'} ${isEquipped ? 'equipped' : ''} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''}"
+              style="--rarity:${rMeta.color};"
+              ${owned ? `data-equip-slot="${item.slot}" data-equip-id="${item.id}"` : 'disabled'}
+              title="${owned ? `${item.name} (${rMeta.label}) — Click to equip` : `Locked (${rMeta.label}) — Open packs to unlock!`}"
+            >
+              <span class="closet-rarity-dot" style="background:${rMeta.color};"></span>
+              <span class="closet-icon">${owned ? item.icon : '🔒'}</span>
+              <span class="closet-name">${owned ? escapeHtml(item.name) : rMeta.label}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    ` : shopTab === 'leaderboard' ? `
+      ${renderLeaderboardTabHTML(app)}
+    ` : `
+      <!-- Coin Stats & History -->
+      ${renderWeeklyCoinsChartSVG(g.dailyEarnedByDate)}
+
+      <div class="economy-strip">
+        <span>🌱 10🪙</span>
+        <span>⚡ 20🪙</span>
+        <span>🔥 35🪙</span>
+        <span>👑 55🪙</span>
+        <span style="color:#fbbf24;">⏰ Early +45%</span>
+        <span>🍅 +10🪙</span>
+      </div>
+
+      <div class="section-label">Recent Coin Activity</div>
+      ${(g.history || []).length === 0 ? `
+        <div class="empty-state" style="padding:18px 12px;">
+          <div class="empty-state-icon">🪙</div>
+          <p>Complete tasks or Focus sessions to start earning coins for packs!</p>
+        </div>
+      ` : `
+        <div class="settings-group">
+          ${g.history.slice(0, 14).map((entry) => `
+            <div class="settings-row" style="padding:5px 0;">
+              <div style="min-width:0; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                ${escapeHtml(entry.label)}
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <span style="font-size:11.5px; font-weight:700; color:${entry.delta >= 0 ? '#fbbf24' : '#f87171'};">
+                  ${entry.delta >= 0 ? '+' : ''}${entry.delta}🪙
+                </span>
+                <span style="font-size:10px; color:var(--text-muted);">${formatRelativeTime(entry.at)}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    `}
+  `;
+
+  // Navigation & actions
+  container.querySelector('#btn-back-piggy').addEventListener('click', () => {
+    app.ui.showingPiggyStore = false;
+    app.render();
+  });
+
+  container.querySelector('#btn-rename-piggy').addEventListener('click', () => {
+    openRenamePiggyModal(app);
+  });
+
+  container.querySelectorAll('[data-shop-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.piggyShopTab = btn.dataset.shopTab;
+      app.render();
+      if (ui.piggyShopTab === 'leaderboard' && app.cloud?.status?.signedIn) {
+        app.loadGlobalLeaderboard(app.cloud.leaderboard.sortBy, false);
+      }
+    });
+  });
+
+  if (shopTab === 'leaderboard') {
+    bindLeaderboardEvents(container, app);
+  }
+
+  container.querySelectorAll('[data-preview-pack]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pack = COSTUME_PACKS.find((p) => p.id === btn.dataset.previewPack);
+      if (pack) openPackPreviewModal(app, pack);
+    });
+  });
+
+  container.querySelectorAll('[data-open-pack]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pack = COSTUME_PACKS.find((p) => p.id === btn.dataset.openPack);
+      if (pack) confirmOpenPackModal(app, pack);
+    });
+  });
+
+  container.querySelectorAll('[data-closet-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.piggyClosetSlot = btn.dataset.closetSlot;
+      app.render();
+    });
+  });
+
+  container.querySelectorAll('[data-equip-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = btn.dataset.equipSlot;
+      const id = btn.dataset.equipId;
+      g.equipped[slot] = id;
+      ui.piggyCelebrateUntil = Date.now() + 2600;
+      const item = ITEM_BY_ID[id];
+      ui.piggyLastMessage = item ? `Oink! Wearing ${item.name}!` : 'Back to basics!';
+      app.saveAndRender();
+    });
+  });
+}
+
+/**
+ * Interactive Pack Preview Modal: shows every item in the pack, its rarity & live drop %,
+ * and lets you click ANY item to live try it on your Pig!
+ */
+function openPackPreviewModal(app, pack) {
+  const g = app.data.gamification;
+  ensureWardrobeDefaults(g);
+  const unlockedSet = new Set(g.unlockedItems);
+  const oddsMap = getPackDropOdds(pack, unlockedSet);
+  const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
+  const canAfford = remainingCount > 0 && g.coins >= pack.coins;
+
+  // Sort items highest rarity first so Mythic/Legendary shine at the top!
+  const items = pack.pool
+    .map((id) => ITEM_BY_ID[id])
+    .filter(Boolean)
+    .sort((a, b) => RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity));
+
+  let tryingItem = items[0] || null;
+
+  const renderModal = () => {
+    const previewEquipped = tryingItem
+      ? { ...g.equipped, [tryingItem.slot]: tryingItem.id }
+      : g.equipped;
+
+    const html = `
+      <div style="display:flex; flex-direction:column; gap:9px;">
+        <!-- Live Try-On Stage -->
+        <div class="preview-stage">
+          <div>${renderPigSVG('happy', previewEquipped, 108, 96)}</div>
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:10px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:700;">
+              Live Try-On
+            </div>
+            <div style="font-size:13.5px; font-weight:700; margin-top:2px;">
+              ${tryingItem ? `${tryingItem.icon} ${escapeHtml(tryingItem.name)}` : 'Your Pig'}
+            </div>
+            ${tryingItem ? `
+              <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
+                ${renderRarityBadge(tryingItem.rarity)}
+                <span style="font-size:10.5px; color:var(--text-muted);">${SLOT_LABELS[tryingItem.slot] || tryingItem.slot}</span>
+              </div>
+            ` : ''}
+            <div style="font-size:10.5px; color:var(--text-muted); margin-top:5px;">
+              Tap any item below to preview it on ${escapeHtml(g.piggyName || 'Piggie')}!
+            </div>
+          </div>
+        </div>
+
+        <!-- Pack Items List -->
+        <div class="preview-item-list">
+          ${items.map((item) => {
+            const owned = unlockedSet.has(item.id);
+            const isTrying = tryingItem && tryingItem.id === item.id;
+            const chance = oddsMap.get(item.id);
+            const chanceLabel = owned
+              ? '✓ Owned'
+              : chance !== undefined
+                ? `${chance < 1 ? chance.toFixed(1) : Math.round(chance)}%`
+                : '';
+            return `
+              <button
+                type="button"
+                class="preview-item-row ${isTrying ? 'active' : ''} ${item.rarity === 'mythic' ? 'mythic-row' : ''}"
+                data-try-item="${item.id}"
+              >
+                <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                  <span style="font-size:15px;">${item.icon}</span>
+                  <div style="min-width:0; text-align:left;">
+                    <div style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                      ${escapeHtml(item.name)}
+                    </div>
+                    <div style="font-size:10px; color:var(--text-muted);">${SLOT_LABELS[item.slot] || item.slot}</div>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                  ${renderRarityBadge(item.rarity)}
+                  <span style="font-family:var(--font-mono); font-size:10px; color:${owned ? '#34d399' : 'var(--text-muted)'}; min-width:34px; text-align:right;">
+                    ${chanceLabel}
+                  </span>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="pv-close" class="btn btn-sm">Close</button>
+          <button
+            type="button"
+            id="pv-open-now"
+            class="btn btn-sm ${canAfford ? 'btn-gold' : ''}"
+            ${!canAfford ? 'disabled' : ''}
+          >
+            ${remainingCount === 0 ? '✓ All Collected' : `Open Pack (${pack.coins}🪙)`}
+          </button>
+        </div>
+      </div>
+    `;
+
+    app.openModal(`${pack.icon} ${pack.name} (${items.length} Items)`, html, (body) => {
+      body.querySelector('#pv-close').addEventListener('click', () => app.closeModal());
+      body.querySelectorAll('[data-try-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          tryingItem = ITEM_BY_ID[btn.dataset.tryItem] || null;
+          renderModal();
+        });
+      });
+      body.querySelector('#pv-open-now')?.addEventListener('click', () => {
+        app.closeModal();
+        confirmOpenPackModal(app, pack);
+      });
+    });
+  };
+
+  renderModal();
+}
+
+function confirmOpenPackModal(app, pack) {
+  if (!isPackAvailable(pack)) {
+    app.showToast('This seasonal pack has expired!');
+    app.render();
+    return;
+  }
+
+  const g = app.data.gamification;
+  ensureWardrobeDefaults(g);
+  const unlockedSet = new Set(g.unlockedItems);
+  const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
+
+  if (remainingCount === 0) {
+    app.showToast('You already collected everything in this pack!');
+    return;
+  }
+  if (g.coins < pack.coins) {
+    app.showToast(`Need ${pack.coins - g.coins} more coins!`);
+    return;
+  }
+
+  const afterCoins = g.coins - pack.coins;
+  const html = `
+    <div style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; padding:4px 0;">
+      <div class="confirm-pack-orb" style="--pack-accent:${pack.accent};">
+        <span>${pack.icon}</span>
+      </div>
+      <div>
+        <div style="font-size:15px; font-weight:700;">Open ${escapeHtml(pack.name)}?</div>
+        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">
+          ${remainingCount} unowned item${remainingCount === 1 ? '' : 's'} remaining · Guaranteed no duplicates
+        </div>
+      </div>
+
+      <div class="confirm-balance-box">
+        <span>🪙 ${g.coins}</span>
+        <span style="color:var(--text-muted);">→</span>
+        <strong style="color:#fbbf24;">🪙 ${afterCoins}</strong>
+        <span style="color:#f87171; font-size:11px;">(-${pack.coins})</span>
+      </div>
+
+      <div style="display:flex; gap:8px; width:100%; margin-top:2px;">
+        <button type="button" id="cp-cancel" class="btn" style="flex:1;">Cancel</button>
+        <button type="button" id="cp-confirm" class="btn btn-gold" style="flex:1.3;">Open (${pack.coins}🪙)</button>
+      </div>
+    </div>
+  `;
+
+  app.openModal('Confirm Pack Purchase', html, (body) => {
+    body.querySelector('#cp-cancel').addEventListener('click', () => app.closeModal());
+    body.querySelector('#cp-confirm').addEventListener('click', () => {
+      openMysteryPack(app, pack);
+    });
+  });
+}
+
+function buildConfettiHTML(rarity) {
+  const palettes = {
+    mythic: ['#f43f5e', '#fbbf24', '#38bdf8', '#c084fc', '#34d399', '#fde047'],
+    legendary: ['#fbbf24', '#fde047', '#f59e0b', '#fef08a', '#ffffff'],
+    epic: ['#c084fc', '#a855f7', '#e879f9', '#818cf8', '#fde047'],
+    rare: ['#38bdf8', '#60a5fa', '#7dd3fc', '#a5f3fc', '#fde047'],
+    common: ['#94a3b8', '#cbd5e1', '#f472a4', '#fde047']
+  };
+  const colors = palettes[rarity] || palettes.common;
+  const count = rarity === 'mythic' ? 18 : 14;
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (360 / count) * i + (i % 2 ? 9 : -9);
+    const dist = 62 + (i % 3) * 18;
+    const rad = (angle * Math.PI) / 180;
+    const tx = Math.round(Math.cos(rad) * dist);
+    const ty = Math.round(Math.sin(rad) * dist);
+    const rot = Math.round(angle * 2);
+    const color = colors[i % colors.length];
+    return `<span class="confetti-bit" style="--tx:${tx}px; --ty:${ty}px; --rot:${rot}deg; background:${color};"></span>`;
+  }).join('');
+}
+
+function openMysteryPack(app, pack) {
+  if (!isPackAvailable(pack)) {
+    app.showToast('This seasonal pack has expired!');
+    app.render();
+    return;
+  }
+
+  const g = app.data.gamification;
+  ensureWardrobeDefaults(g);
+  const unlockedSet = new Set(g.unlockedItems);
+
+  if (g.coins < pack.coins) {
+    app.showToast(`Need ${pack.coins - g.coins} more coins!`);
+    return;
+  }
+
+  const item = rollPackItem(pack, unlockedSet);
+  if (!item) {
+    app.showToast('You already collected everything in this pack!');
+    return;
+  }
+
+  // Deduct & persist immediately so closing mid-animation never loses the unlock
+  g.coins -= pack.coins;
+  g.unlockedItems.push(item.id);
+  g.history = g.history || [];
+  g.history.unshift({ label: `Opened ${pack.name}: ${item.name}`, delta: -pack.coins, at: Date.now() });
+  if (g.history.length > 50) g.history = g.history.slice(0, 50);
+  app.saveOnly();
+  app.updateHeader();
+
+  if (app.data.settings.soundEnabled) playChime('packRoll');
+
+  const rarityColor = (RARITY_META[item.rarity] && RARITY_META[item.rarity].color) || '#fbbf24';
+
+  // Stage 1: Anticipation Shake + Energy Glow Animation
+  const openingHtml = `
+    <div class="pack-opening-stage" style="--rarity-glow:${rarityColor}; --pack-accent:${pack.accent};">
+      <div class="pack-glow-ring"></div>
+      <div class="pack-glow-ring ring-2"></div>
+      <div class="pack-shaking-box">
+        <span class="pack-shaking-icon">${pack.icon}</span>
+      </div>
+      <div class="pack-opening-label">Opening ${escapeHtml(pack.name)}…</div>
+    </div>
+  `;
+
+  app.openModal(`${pack.icon} Opening…`, openingHtml);
+
+  // Stage 2: Burst & Reveal after 1.15s
+  setTimeout(() => {
+    // Only render reveal if modal is still open
+    if (app.els.modalBackdrop.classList.contains('hidden')) {
+      app.render();
+      return;
+    }
+
+    if (app.data.settings.soundEnabled) {
+      playChime(item.rarity === 'mythic' || item.rarity === 'legendary' ? 'mythic' : 'redeem');
+    }
+
+    const previewEquipped = { ...g.equipped, [item.slot]: item.id };
+    const remainingAfter = pack.pool.filter((id) => !g.unlockedItems.includes(id)).length;
+    const canOpenAgain = remainingAfter > 0 && g.coins >= pack.coins;
+
+    const revealHtml = `
+      <div class="pack-reveal-wrap" style="--rarity-glow:${rarityColor};">
+        <div class="confetti-burst">${buildConfettiHTML(item.rarity)}</div>
+        <div class="reveal-flash"></div>
+
+        <div class="reveal-pop" style="display:flex; flex-direction:column; align-items:center; gap:9px; width:100%;">
+          ${renderRarityBadge(item.rarity)}
+
+          <div class="reveal-pig-halo">
+            ${renderPigSVG('celebrate', previewEquipped, 130, 116)}
+          </div>
+
+          <div>
+            <div style="font-size:16px; font-weight:800;">${item.icon} ${escapeHtml(item.name)}</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+              Unlocked in your ${SLOT_LABELS[item.slot] || item.slot} closet!
+            </div>
+          </div>
+
+          <div style="display:flex; gap:7px; width:100%; margin-top:4px;">
+            <button type="button" id="pr-keep" class="btn btn-sm" style="flex:1;">Closet</button>
+            <button type="button" id="pr-equip" class="btn btn-gold btn-sm" style="flex:1.2;">Equip Now!</button>
+            ${canOpenAgain ? `<button type="button" id="pr-again" class="btn btn-sm" style="flex:1;">Again (${pack.coins}🪙)</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    app.openModal(`${pack.icon} ${pack.name} Opened!`, revealHtml, (body) => {
+      body.querySelector('#pr-keep').addEventListener('click', () => {
+        app.closeModal();
+        app.render();
+      });
+      body.querySelector('#pr-equip').addEventListener('click', () => {
+        g.equipped[item.slot] = item.id;
+        app.ui.piggyClosetSlot = item.slot;
+        app.ui.piggyCelebrateUntil = Date.now() + 4000;
+        app.ui.piggyLastMessage = `Loving my new ${item.name}!`;
+        app.closeModal();
+        app.saveAndRender();
+        app.showToast(`Equipped ${item.name}!`);
+      });
+      body.querySelector('#pr-again')?.addEventListener('click', () => {
+        app.closeModal();
+        confirmOpenPackModal(app, pack);
+      });
+    });
+  }, 1150);
+}
+
+function openRenamePiggyModal(app) {
+  const g = app.data.gamification;
+  const html = `
+    <form id="rename-piggy-form" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="form-field">
+        <label>Pig Name</label>
+        <input id="rp-name" class="input" type="text" maxlength="24" value="${escapeHtml(g.piggyName || 'Piggie')}" required />
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="rp-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  `;
+  app.openModal('Name Your Pig', html, (body) => {
+    body.querySelector('#rp-name').focus();
+    body.querySelector('#rp-cancel').addEventListener('click', () => app.closeModal());
+    body.querySelector('#rename-piggy-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = body.querySelector('#rp-name').value.trim();
+      if (!name) return;
+      g.piggyName = name;
+      app.closeModal();
+      app.saveAndRender();
+    });
+  });
+}
+
+function formatCoinsCompact(n) {
+  return Number(n || 0).toLocaleString('en-US');
+}
+
+function renderRankMedal(rank) {
+  if (rank === 1) return '<span class="lb-medal gold">🥇</span>';
+  if (rank === 2) return '<span class="lb-medal silver">🥈</span>';
+  if (rank === 3) return '<span class="lb-medal bronze">🥉</span>';
+  return `<span class="lb-rank-num">#${rank}</span>`;
+}
+
+function renderLeaderboardTabHTML(app) {
+  const cloud = app.cloud || {};
+  const status = cloud.status || {};
+  const lb = cloud.leaderboard || { sortBy: 'coinNetWorth', loading: false, entries: [], myEntry: null, error: null };
+
+  if (!status.signedIn) {
+    return `
+      <div class="lb-join-card">
+        <div class="lb-join-icon">🏆</div>
+        <div class="lb-join-title">Global Piggy Leaderboards</div>
+        <div class="lb-join-desc">
+          Sign in from <strong>Settings → Account &amp; Cloud Sync</strong> to sync your Piggy to the cloud and compete by <strong>Coin Net Worth</strong> and <strong>Level</strong>.
+        </div>
+        <button type="button" id="btn-lb-account" class="btn btn-primary btn-sm" style="width:100%; margin-top:4px;">
+          👤 Open Account Settings
+        </button>
+      </div>
+    `;
+  }
+
+  const sortBy = lb.sortBy || 'coinNetWorth';
+  const entries = lb.entries || [];
+  const myEntry = lb.myEntry || null;
+
+  return `
+    <div class="lb-toolbar">
+      <div class="lb-sort-pills">
+        <button type="button" class="lb-sort-pill ${sortBy === 'coinNetWorth' ? 'active' : ''}" data-lb-sort="coinNetWorth">
+          🪙 Coin Net Worth
+        </button>
+        <button type="button" class="lb-sort-pill ${sortBy === 'level' ? 'active' : ''}" data-lb-sort="level">
+          ⭐ Level
+        </button>
+      </div>
+      <div style="display:flex; align-items:center; gap:4px;">
+        <button type="button" id="btn-lb-refresh" class="tiny-btn" title="Sync & refresh leaderboard" ${lb.loading ? 'disabled' : ''}>
+          ${lb.loading ? '…' : '↻'}
+        </button>
+        <button type="button" id="btn-lb-cloud-settings" class="tiny-btn" title="Account & Cloud Sync settings">
+          👤
+        </button>
+      </div>
+    </div>
+
+    ${status.leaderboardOptIn === false ? `
+      <div class="lb-optout-banner">
+        <span>You’re hidden from Global Leaderboards.</span>
+        <button type="button" id="btn-lb-optin" class="btn btn-sm btn-gold" style="padding:3px 8px; font-size:10.5px;">Join Ranks</button>
+      </div>
+    ` : ''}
+
+    ${status.user?.isAnonymous ? `
+      <div class="lb-guest-strip">
+        <span>Guest mode · Syncs on this Mac</span>
+        <button type="button" id="btn-lb-upgrade" class="lb-link-btn">Save with Email ›</button>
+      </div>
+    ` : ''}
+
+    ${myEntry ? `
+      <div class="lb-my-card">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <div class="lb-my-rank">${myEntry.rank ? `#${myEntry.rank}` : 'Top 50+'}</div>
+          <div class="lb-avatar-wrap">
+            ${renderPigSVG('happy', myEntry.equipped, 40, 36)}
+          </div>
+          <div style="min-width:0;">
+            <div style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              ${escapeHtml(myEntry.piggyName)} <span class="lb-you-pill">You</span>
+            </div>
+            <div style="font-size:10.5px; color:var(--text-secondary);">
+              Lv.${myEntry.level} ${escapeHtml(myEntry.levelTitle)} · 🔥${myEntry.streakDays}d
+            </div>
+          </div>
+        </div>
+        <div class="lb-score-col">
+          <div class="lb-score-main ${sortBy === 'level' ? 'level-accent' : 'coin-accent'}">
+            ${sortBy === 'level' ? `Lv.${myEntry.level}` : `🪙 ${formatCoinsCompact(myEntry.coinNetWorth)}`}
+          </div>
+          <div class="lb-score-sub">
+            ${sortBy === 'level' ? `🪙 ${formatCoinsCompact(myEntry.coinNetWorth)}` : `Lv.${myEntry.level}`}
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    ${lb.error ? `
+      <div class="lb-error-box">
+        <div>${escapeHtml(lb.error)}</div>
+        <button type="button" id="btn-lb-retry" class="btn btn-sm" style="margin-top:6px;">Try Again</button>
+      </div>
+    ` : lb.loading && entries.length === 0 ? `
+      <div class="empty-state" style="padding:26px 12px;">
+        <div class="empty-state-icon">🏆</div>
+        <p>Loading global rankings…</p>
+      </div>
+    ` : entries.length === 0 ? `
+      <div class="empty-state" style="padding:24px 12px;">
+        <div class="empty-state-icon">🐷</div>
+        <p>No pigs on the leaderboard yet. Sync your progress to claim #1!</p>
+        <button type="button" id="btn-lb-sync-first" class="btn btn-gold btn-sm" style="margin-top:8px;">
+          ☁️ Publish My Piggy
+        </button>
+      </div>
+    ` : `
+      <div class="lb-list">
+        ${entries.map((entry) => `
+          <div class="lb-row ${entry.isMe ? 'is-me' : ''} ${entry.rank <= 3 ? `top-${entry.rank}` : ''}">
+            <div class="lb-rank-col">${renderRankMedal(entry.rank)}</div>
+            <div class="lb-avatar-wrap">
+              ${renderPigSVG('happy', entry.equipped, 38, 34)}
+            </div>
+            <div class="lb-info-col">
+              <div class="lb-name-row">
+                <span class="lb-pig-name">${escapeHtml(entry.piggyName)}</span>
+                ${entry.isMe ? '<span class="lb-you-pill">You</span>' : ''}
+              </div>
+              <div class="lb-sub-row">
+                ${entry.displayName ? `<span>@${escapeHtml(entry.displayName)}</span> · ` : ''}
+                <span>Lv.${entry.level} ${escapeHtml(entry.levelTitle)}</span>
+                ${entry.streakDays > 0 ? ` · <span>🔥${entry.streakDays}d</span>` : ''}
+              </div>
+            </div>
+            <div class="lb-score-col">
+              <div class="lb-score-main ${sortBy === 'level' ? 'level-accent' : 'coin-accent'}">
+                ${sortBy === 'level' ? `Lv.${entry.level}` : `🪙 ${formatCoinsCompact(entry.coinNetWorth)}`}
+              </div>
+              <div class="lb-score-sub">
+                ${sortBy === 'level' ? `🪙 ${formatCoinsCompact(entry.coinNetWorth)}` : `Lv.${entry.level}`}
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="lb-footnote">
+        ${sortBy === 'coinNetWorth'
+          ? 'Ranked by Coin Net Worth (lifetime coins earned)'
+          : 'Ranked by Piggy Level, tie-broken by Coin Net Worth'}
+        ${lb.fetchedAt ? ` · Updated ${formatRelativeTime(lb.fetchedAt)}` : ''}
+      </div>
+    `}
+  `;
+}
+
+function bindLeaderboardEvents(container, app) {
+  container.querySelector('#btn-lb-account')?.addEventListener('click', () => {
+    app.openCloudSettings();
+  });
+
+  container.querySelector('#btn-lb-cloud-settings')?.addEventListener('click', () => {
+    app.openCloudSettings();
+  });
+
+  container.querySelector('#btn-lb-upgrade')?.addEventListener('click', () => {
+    app.openCloudSettings();
+  });
+
+  container.querySelectorAll('[data-lb-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      app.loadGlobalLeaderboard(btn.dataset.lbSort, true);
+    });
+  });
+
+  container.querySelector('#btn-lb-refresh')?.addEventListener('click', async () => {
+    await app.pushCloudNow(true);
+    await app.loadGlobalLeaderboard(app.cloud.leaderboard.sortBy, true);
+    app.showToast('🏆 Leaderboard refreshed');
+  });
+
+  container.querySelector('#btn-lb-retry')?.addEventListener('click', () => {
+    app.loadGlobalLeaderboard(app.cloud.leaderboard.sortBy, true);
+  });
+
+  container.querySelector('#btn-lb-sync-first')?.addEventListener('click', async () => {
+    await app.pushCloudNow(true);
+    await app.loadGlobalLeaderboard(app.cloud.leaderboard.sortBy, true);
+  });
+
+  container.querySelector('#btn-lb-optin')?.addEventListener('click', async () => {
+    const res = await window.plannerAPI.cloud.updatePrefs({
+      leaderboardOptIn: true,
+      plannerData: app.data
+    });
+    if (res && res.ok) {
+      app.cloud.status = res.status;
+      app.showToast('🏆 You’re back on Global Leaderboards!');
+      await app.loadGlobalLeaderboard(app.cloud.leaderboard.sortBy, true);
+    } else {
+      app.showToast((res && res.error) || 'Could not update preference');
+    }
+  });
+}
