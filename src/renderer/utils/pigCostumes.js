@@ -325,18 +325,19 @@ export function getPackTimeLeftLabel(pack, now = new Date()) {
 }
 
 /**
- * Returns live tier-level drop probabilities (%) for a pack across unowned items.
- * Each pack's `rarityWeights` defines its probability curve across Common → Mythic,
- * re-normalized over tiers that still have unowned items (guaranteed no duplicates).
+ * Returns live tier-level drop probabilities (%) for a pack.
+ * When `allowDuplicates` is true, rolls use the full pool at true pack odds.
+ * When `allowDuplicates` is false, owned items are excluded and remaining tiers re-normalize.
  */
-export function getPackTierOdds(pack, unlockedSet) {
-  const remaining = pack.pool
-    .filter((id) => !unlockedSet.has(id))
+export function getPackTierOdds(pack, unlockedSet, { allowDuplicates = false } = {}) {
+  const candidates = (allowDuplicates
+    ? pack.pool
+    : pack.pool.filter((id) => !unlockedSet.has(id)))
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
   const byTier = new Map();
-  for (const item of remaining) {
+  for (const item of candidates) {
     const arr = byTier.get(item.rarity) || [];
     arr.push(item);
     byTier.set(item.rarity, arr);
@@ -360,25 +361,26 @@ export function getPackTierOdds(pack, unlockedSet) {
 }
 
 /**
- * Computes exact live drop odds (%) for each remaining unowned item in a pack
- * by splitting each rarity tier's pack probability evenly across unowned items in that tier.
+ * Computes exact live drop odds (%) for each eligible item in a pack
+ * by splitting each rarity tier's pack probability evenly across eligible items in that tier.
  */
-export function getPackDropOdds(pack, unlockedSet) {
-  const remaining = pack.pool
-    .filter((id) => !unlockedSet.has(id))
+export function getPackDropOdds(pack, unlockedSet, { allowDuplicates = false } = {}) {
+  const candidates = (allowDuplicates
+    ? pack.pool
+    : pack.pool.filter((id) => !unlockedSet.has(id)))
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
-  if (remaining.length === 0) return new Map();
+  if (candidates.length === 0) return new Map();
 
   const byTier = new Map();
-  for (const item of remaining) {
+  for (const item of candidates) {
     const arr = byTier.get(item.rarity) || [];
     arr.push(item);
     byTier.set(item.rarity, arr);
   }
 
-  const tierOdds = getPackTierOdds(pack, unlockedSet);
+  const tierOdds = getPackTierOdds(pack, unlockedSet, { allowDuplicates });
   const odds = new Map();
   for (const [rarity, items] of byTier.entries()) {
     const perItem = (tierOdds.get(rarity) || 0) / items.length;
@@ -389,22 +391,27 @@ export function getPackDropOdds(pack, unlockedSet) {
   return odds;
 }
 
-export function rollPackItem(pack, unlockedSet) {
-  const remaining = pack.pool
-    .filter((id) => !unlockedSet.has(id))
+export function rollPackItem(pack, unlockedSet, { allowDuplicates = false } = {}) {
+  const candidates = (allowDuplicates
+    ? pack.pool
+    : pack.pool.filter((id) => !unlockedSet.has(id)))
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
-  if (remaining.length === 0) return null;
+  if (candidates.length === 0) return null;
 
-  const odds = getPackDropOdds(pack, unlockedSet);
-  const totalPct = remaining.reduce((sum, item) => sum + (odds.get(item.id) || 0), 0);
+  const odds = getPackDropOdds(pack, unlockedSet, { allowDuplicates });
+  const totalPct = candidates.reduce((sum, item) => sum + (odds.get(item.id) || 0), 0);
   let r = Math.random() * totalPct;
-  for (const item of remaining) {
+  for (const item of candidates) {
     r -= odds.get(item.id) || 0;
     if (r <= 0) return item;
   }
-  return remaining[remaining.length - 1];
+  return candidates[candidates.length - 1];
+}
+
+export function getDuplicateSellValue(packCoins) {
+  return Math.max(1, Math.round((Number(packCoins) || 30) * 0.6));
 }
 
 // ===========================================================================
