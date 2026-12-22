@@ -116,7 +116,6 @@ function createDefaultData() {
       unlockedItems: ['color_pink'],
       itemCounts: { color_pink: 1 },
       duplicateSellPrices: {},
-      allowDuplicates: true,
       equipped: {
         hat: '',
         face: '',
@@ -228,9 +227,6 @@ function mergeWithDefaults(parsed) {
       duplicateSellPrices: (parsed.gamification && parsed.gamification.duplicateSellPrices && typeof parsed.gamification.duplicateSellPrices === 'object')
         ? parsed.gamification.duplicateSellPrices
         : {},
-      allowDuplicates: typeof (parsed.gamification && parsed.gamification.allowDuplicates) === 'boolean'
-        ? parsed.gamification.allowDuplicates
-        : true,
       equipped: {
         ...defaults.gamification.equipped,
         ...((parsed.gamification && parsed.gamification.equipped) || {})

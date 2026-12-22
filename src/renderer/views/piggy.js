@@ -45,9 +45,6 @@ function ensureWardrobeDefaults(g) {
   if (!g.duplicateSellPrices || typeof g.duplicateSellPrices !== 'object') {
     g.duplicateSellPrices = {};
   }
-  if (typeof g.allowDuplicates !== 'boolean') {
-    g.allowDuplicates = true;
-  }
   g.equipped = {
     hat: '',
     face: '',
@@ -349,24 +346,14 @@ export function renderPiggyView(container, app) {
     </div>
 
     ${shopTab === 'packs' ? `
-      <!-- Duplicates Mode Toggle -->
-      <div class="dup-toggle-bar">
-        <div style="font-size:11.5px; font-weight:700;">Allow Duplicates</div>
-        <label class="switch">
-          <input id="toggle-allow-dups" type="checkbox" ${g.allowDuplicates ? 'checked' : ''} />
-          <span class="slider"></span>
-        </label>
-      </div>
-
       <!-- Limited-Time Seasonal Christmas Pack (disappears Jan 1, 2027) -->
       ${seasonalPacks.map((pack) => {
         const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
         const collected = pack.pool.length - remaining.length;
-        const isComplete = !g.allowDuplicates && remaining.length === 0;
-        const canAfford = !isComplete && g.coins >= pack.coins;
+        const canAfford = g.coins >= pack.coins;
         const timeLeft = getPackTimeLeftLabel(pack, now);
         return `
-          <div class="seasonal-pack-card ${isComplete ? 'complete' : ''}">
+          <div class="seasonal-pack-card">
             <div class="seasonal-top">
               <div style="display:flex; align-items:center; gap:8px;">
                 <span style="font-size:26px;">${pack.icon}</span>
@@ -392,9 +379,9 @@ export function renderPiggyView(container, app) {
                   type="button"
                   class="btn btn-sm ${canAfford ? 'btn-gold' : ''}"
                   data-open-pack="${pack.id}"
-                  ${isComplete || !canAfford ? 'disabled' : ''}
+                  ${!canAfford ? 'disabled' : ''}
                 >
-                  ${isComplete ? '✓ Complete' : `Open ${pack.coins}🪙`}
+                  Open ${pack.coins}🪙
                 </button>
               </div>
             </div>
@@ -408,11 +395,10 @@ export function renderPiggyView(container, app) {
         ${standardPacks.map((pack) => {
           const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
           const collected = pack.pool.length - remaining.length;
-          const isComplete = !g.allowDuplicates && remaining.length === 0;
-          const canAfford = !isComplete && g.coins >= pack.coins;
+          const canAfford = g.coins >= pack.coins;
           const isMythicPack = pack.id === 'pack_cosmic';
           return `
-            <div class="pack-card ${canAfford ? 'affordable' : ''} ${isComplete ? 'complete' : ''} ${isMythicPack ? 'mythic-pack' : ''}" style="--pack-accent:${pack.accent};">
+            <div class="pack-card ${canAfford ? 'affordable' : ''} ${isMythicPack ? 'mythic-pack' : ''}" style="--pack-accent:${pack.accent};">
               <div class="pack-icon">${pack.icon}</div>
               <div class="pack-name">${escapeHtml(pack.name)}</div>
               <div class="pack-desc">${escapeHtml(pack.desc)}</div>
@@ -424,9 +410,9 @@ export function renderPiggyView(container, app) {
                   class="btn btn-sm ${canAfford ? 'btn-gold' : ''}"
                   data-open-pack="${pack.id}"
                   style="flex:1;"
-                  ${isComplete || !canAfford ? 'disabled' : ''}
+                  ${!canAfford ? 'disabled' : ''}
                 >
-                  ${isComplete ? '✓ Done' : `${pack.coins}🪙`}
+                  ${pack.coins}🪙
                 </button>
               </div>
             </div>
@@ -634,12 +620,6 @@ export function renderPiggyView(container, app) {
     bindLeaderboardEvents(container, app);
   }
 
-  container.querySelector('#toggle-allow-dups')?.addEventListener('change', (e) => {
-    g.allowDuplicates = Boolean(e.target.checked);
-    app.saveAndRender();
-    app.showToast(g.allowDuplicates ? 'Duplicates enabled' : 'No-Duplicates mode');
-  });
-
   container.querySelector('#btn-closet-sell-mode')?.addEventListener('click', () => {
     ui.piggySellMode = !ui.piggySellMode;
     app.render();
@@ -702,12 +682,10 @@ export function renderPiggyView(container, app) {
 function openPackPreviewModal(app, pack) {
   const g = app.data.gamification;
   ensureWardrobeDefaults(g);
-  const allowDuplicates = Boolean(g.allowDuplicates);
   const unlockedSet = new Set(g.unlockedItems);
-  const oddsMap = getPackDropOdds(pack, unlockedSet, { allowDuplicates });
-  const tierOdds = getPackTierOdds(pack, unlockedSet, { allowDuplicates });
-  const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
-  const canOpen = (allowDuplicates || remainingCount > 0) && g.coins >= pack.coins;
+  const oddsMap = getPackDropOdds(pack);
+  const tierOdds = getPackTierOdds(pack);
+  const canOpen = g.coins >= pack.coins;
 
   // Sort items highest rarity first so Mythic/Legendary shine at the top!
   const items = pack.pool
@@ -776,7 +754,6 @@ function openPackPreviewModal(app, pack) {
             const fmtChance = chance !== undefined
               ? (chance < 1 ? `${chance.toFixed(2).replace(/0$/, '')}%` : chance < 10 ? `${chance.toFixed(1).replace(/\.0$/, '')}%` : `${Math.round(chance)}%`)
               : '';
-            const chanceLabel = !allowDuplicates && owned ? '✓ Owned' : fmtChance;
             return `
               <button
                 type="button"
@@ -795,8 +772,8 @@ function openPackPreviewModal(app, pack) {
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
                   ${renderRarityBadge(item.rarity)}
-                  <span style="font-family:var(--font-mono); font-size:10px; color:${!allowDuplicates && owned ? '#34d399' : 'var(--text-muted)'}; min-width:38px; text-align:right;">
-                    ${chanceLabel}
+                  <span style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted); min-width:38px; text-align:right;">
+                    ${fmtChance}
                   </span>
                 </div>
               </button>
@@ -812,7 +789,7 @@ function openPackPreviewModal(app, pack) {
             class="btn btn-sm ${canOpen ? 'btn-gold' : ''}"
             ${!canOpen ? 'disabled' : ''}
           >
-            ${!allowDuplicates && remainingCount === 0 ? '✓ All Collected' : `Open Pack (${pack.coins}🪙)`}
+            Open Pack (${pack.coins}🪙)
           </button>
         </div>
       </div>
@@ -845,15 +822,10 @@ function confirmOpenPackModal(app, pack) {
 
   const g = app.data.gamification;
   ensureWardrobeDefaults(g);
-  const allowDuplicates = Boolean(g.allowDuplicates);
   const unlockedSet = new Set(g.unlockedItems);
   const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
   const collectedCount = pack.pool.length - remainingCount;
 
-  if (!allowDuplicates && remainingCount === 0) {
-    app.showToast('You already collected everything in this pack!');
-    return;
-  }
   if (g.coins < pack.coins) {
     app.showToast(`Need ${pack.coins - g.coins} more coins!`);
     return;
@@ -868,9 +840,7 @@ function confirmOpenPackModal(app, pack) {
       <div>
         <div style="font-size:15px; font-weight:700;">Open ${escapeHtml(pack.name)}?</div>
         <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">
-          ${allowDuplicates
-            ? `${collectedCount}/${pack.pool.length} unlocked`
-            : `${remainingCount} unowned item${remainingCount === 1 ? '' : 's'} remaining · Guaranteed no duplicates`}
+          ${collectedCount}/${pack.pool.length} unlocked
         </div>
       </div>
 
@@ -927,7 +897,6 @@ function openMysteryPack(app, pack) {
 
   const g = app.data.gamification;
   ensureWardrobeDefaults(g);
-  const allowDuplicates = Boolean(g.allowDuplicates);
   const unlockedSet = new Set(g.unlockedItems);
 
   if (g.coins < pack.coins) {
@@ -935,9 +904,9 @@ function openMysteryPack(app, pack) {
     return;
   }
 
-  const item = rollPackItem(pack, unlockedSet, { allowDuplicates });
+  const item = rollPackItem(pack);
   if (!item) {
-    app.showToast('You already collected everything in this pack!');
+    app.showToast('This pack is empty.');
     return;
   }
 
@@ -998,8 +967,7 @@ function openMysteryPack(app, pack) {
     }
 
     const previewEquipped = { ...g.equipped, [item.slot]: item.id };
-    const remainingAfter = pack.pool.filter((id) => !g.unlockedItems.includes(id)).length;
-    const canOpenAgain = (allowDuplicates || remainingAfter > 0) && g.coins >= pack.coins;
+    const canOpenAgain = g.coins >= pack.coins;
 
     const revealHtml = `
       <div class="pack-reveal-wrap" style="--rarity-glow:${rarityColor};">

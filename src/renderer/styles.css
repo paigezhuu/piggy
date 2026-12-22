@@ -3339,20 +3339,8 @@ textarea, input[type="text"], input[type="search"] {
 }
 
 /* ==========================================================================
-   Duplicates Mode Toggle & Inventory Count Badges
+   Inventory Count Badges
    ========================================================================== */
-.dup-toggle-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
-  margin-bottom: 8px;
-  border-radius: 10px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
-
 .closet-count-badge {
   position: absolute;
   top: 4px;

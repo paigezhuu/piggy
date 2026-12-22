@@ -325,14 +325,10 @@ export function getPackTimeLeftLabel(pack, now = new Date()) {
 }
 
 /**
- * Returns live tier-level drop probabilities (%) for a pack.
- * When `allowDuplicates` is true, rolls use the full pool at true pack odds.
- * When `allowDuplicates` is false, owned items are excluded and remaining tiers re-normalize.
+ * Returns tier-level drop probabilities (%) for a pack across its full pool.
  */
-export function getPackTierOdds(pack, unlockedSet, { allowDuplicates = false } = {}) {
-  const candidates = (allowDuplicates
-    ? pack.pool
-    : pack.pool.filter((id) => !unlockedSet.has(id)))
+export function getPackTierOdds(pack) {
+  const candidates = pack.pool
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
@@ -361,13 +357,11 @@ export function getPackTierOdds(pack, unlockedSet, { allowDuplicates = false } =
 }
 
 /**
- * Computes exact live drop odds (%) for each eligible item in a pack
- * by splitting each rarity tier's pack probability evenly across eligible items in that tier.
+ * Computes exact drop odds (%) for each item in a pack
+ * by splitting each rarity tier's probability evenly across all items in that tier.
  */
-export function getPackDropOdds(pack, unlockedSet, { allowDuplicates = false } = {}) {
-  const candidates = (allowDuplicates
-    ? pack.pool
-    : pack.pool.filter((id) => !unlockedSet.has(id)))
+export function getPackDropOdds(pack) {
+  const candidates = pack.pool
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
@@ -380,7 +374,7 @@ export function getPackDropOdds(pack, unlockedSet, { allowDuplicates = false } =
     byTier.set(item.rarity, arr);
   }
 
-  const tierOdds = getPackTierOdds(pack, unlockedSet, { allowDuplicates });
+  const tierOdds = getPackTierOdds(pack);
   const odds = new Map();
   for (const [rarity, items] of byTier.entries()) {
     const perItem = (tierOdds.get(rarity) || 0) / items.length;
@@ -391,16 +385,14 @@ export function getPackDropOdds(pack, unlockedSet, { allowDuplicates = false } =
   return odds;
 }
 
-export function rollPackItem(pack, unlockedSet, { allowDuplicates = false } = {}) {
-  const candidates = (allowDuplicates
-    ? pack.pool
-    : pack.pool.filter((id) => !unlockedSet.has(id)))
+export function rollPackItem(pack) {
+  const candidates = pack.pool
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
   if (candidates.length === 0) return null;
 
-  const odds = getPackDropOdds(pack, unlockedSet, { allowDuplicates });
+  const odds = getPackDropOdds(pack);
   const totalPct = candidates.reduce((sum, item) => sum + (odds.get(item.id) || 0), 0);
   let r = Math.random() * totalPct;
   for (const item of candidates) {
