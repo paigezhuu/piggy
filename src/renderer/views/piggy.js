@@ -10,6 +10,7 @@ import {
   isPackAvailable,
   getPackTimeLeftLabel,
   getPackDropOdds,
+  getPackTierOdds,
   rollPackItem
 } from '../utils/pigCostumes.js';
 import { playChime } from '../utils/sound.js';
@@ -433,6 +434,7 @@ function openPackPreviewModal(app, pack) {
   ensureWardrobeDefaults(g);
   const unlockedSet = new Set(g.unlockedItems);
   const oddsMap = getPackDropOdds(pack, unlockedSet);
+  const tierOdds = getPackTierOdds(pack, unlockedSet);
   const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
   const canAfford = remainingCount > 0 && g.coins >= pack.coins;
 
@@ -472,6 +474,22 @@ function openPackPreviewModal(app, pack) {
             </div>
           </div>
         </div>
+
+        <!-- Live Tier Drop Rates -->
+        ${tierOdds.size > 0 ? `
+          <div style="display:flex; flex-wrap:wrap; gap:4px; justify-content:center;">
+            ${RARITY_ORDER.filter((r) => tierOdds.has(r)).map((r) => {
+              const meta = RARITY_META[r];
+              const pct = tierOdds.get(r);
+              const pctStr = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct);
+              return `
+                <span style="font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:999px; color:${meta.color}; background:${meta.color}1a; border:1px solid ${meta.color}40;">
+                  ${meta.label} ${pctStr}%
+                </span>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
 
         <!-- Pack Items List -->
         <div class="preview-item-list">

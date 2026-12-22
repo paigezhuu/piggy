@@ -1,6 +1,7 @@
 /**
- * Pig Character Renderer, 53 Customizations, 5 Rarity Tiers (incl. Mythic),
- * 4 Standard Mystery Packs + Limited Seasonal Christmas Pack (ends Jan 1, 2027).
+ * Pig Character Renderer, 65 Customizations, 5 Rarity Tiers (incl. Mythic),
+ * 5 Standard Mystery Packs (incl. Sweet Milk Café) + Limited Seasonal Christmas Pack (ends Jan 1, 2027).
+ * Every pack contains a full 5-tier mix (Common → Mythic) with pack-specific tier probability curves.
  */
 
 export const RARITY_META = {
@@ -22,13 +23,33 @@ export const PIG_COLORS = {
     id: 'color_peach', slot: 'color', name: 'Peachy Cream', icon: '🍑', rarity: 'common',
     light: '#ffedd5', mid: '#fdba74', dark: '#ea580c', snout: '#fed7aa', leg: '#fb923c', legBack: '#c2410c', outline: '#9a3412'
   },
-  color_strawberry: {
-    id: 'color_strawberry', slot: 'color', name: 'Strawberry Milk', icon: '🍓', rarity: 'rare',
-    light: '#ffe4ef', mid: '#fda4af', dark: '#f43f5e', snout: '#fecdd3', leg: '#fb7185', legBack: '#e11d48', outline: '#be123c'
+  color_vanilla_milk: {
+    id: 'color_vanilla_milk', slot: 'color', name: 'Vanilla Bean Milk', icon: '🥛', rarity: 'common',
+    light: '#fffdf7', mid: '#f3e3c6', dark: '#c7a070', snout: '#fbf0dc', leg: '#dfbc8e', legBack: '#b08654', outline: '#78552d'
+  },
+  color_banana_milk: {
+    id: 'color_banana_milk', slot: 'color', name: 'Banana Milk', icon: '🍌', rarity: 'rare',
+    light: '#fefce8', mid: '#fde047', dark: '#eab308', snout: '#fef08a', leg: '#facc15', legBack: '#ca8a04', outline: '#854d0e'
+  },
+  color_blueberry_milk: {
+    id: 'color_blueberry_milk', slot: 'color', name: 'Blueberry Milk', icon: '🫐', rarity: 'rare',
+    light: '#eef2ff', mid: '#a5b4fc', dark: '#6366f1', snout: '#c7d2fe', leg: '#818cf8', legBack: '#4f46e5', outline: '#3730a3'
   },
   color_matcha: {
-    id: 'color_matcha', slot: 'color', name: 'Matcha Pig', icon: '🍵', rarity: 'rare',
-    light: '#d9f99d', mid: '#86efac', dark: '#22c55e', snout: '#bbf7d0', leg: '#4ade80', legBack: '#16a34a', outline: '#15803d'
+    id: 'color_matcha', slot: 'color', name: 'Matcha Milk', icon: '🍵', rarity: 'rare',
+    light: '#ecfccb', mid: '#86efac', dark: '#22c55e', snout: '#bbf7d0', leg: '#4ade80', legBack: '#16a34a', outline: '#15803d'
+  },
+  color_strawberry: {
+    id: 'color_strawberry', slot: 'color', name: 'Strawberry Milk', icon: '🍓', rarity: 'epic',
+    light: '#ffe4ef', mid: '#fda4af', dark: '#f43f5e', snout: '#fecdd3', leg: '#fb7185', legBack: '#e11d48', outline: '#be123c'
+  },
+  color_taro_milk: {
+    id: 'color_taro_milk', slot: 'color', name: 'Taro Milk Tea', icon: '🧋', rarity: 'epic',
+    light: '#faf5ff', mid: '#d8b4fe', dark: '#9333ea', snout: '#e9d5ff', leg: '#c084fc', legBack: '#7e22ce', outline: '#581c87'
+  },
+  color_mango_milk: {
+    id: 'color_mango_milk', slot: 'color', name: 'Mango Milk', icon: '🥭', rarity: 'epic',
+    light: '#fff7ed', mid: '#fdba74', dark: '#f97316', snout: '#fed7aa', leg: '#fb923c', legBack: '#ea580c', outline: '#9a3412'
   },
   color_cloud: {
     id: 'color_cloud', slot: 'color', name: 'Cloud Blue', icon: '☁️', rarity: 'epic',
@@ -42,9 +63,30 @@ export const PIG_COLORS = {
     id: 'color_lavender', slot: 'color', name: 'Lavender Dream', icon: '💜', rarity: 'epic',
     light: '#f3e8ff', mid: '#c084fc', dark: '#9333ea', snout: '#e9d5ff', leg: '#a855f7', legBack: '#7e22ce', outline: '#6b21a8'
   },
+  color_sakura_milk: {
+    id: 'color_sakura_milk', slot: 'color', name: 'Sakura Milk', icon: '🌸', rarity: 'legendary',
+    light: '#fff1f5', mid: '#f9a8d4', dark: '#db2777', snout: '#fbcfe8', leg: '#f472b6', legBack: '#be185d', outline: '#831843',
+    sparkleSkin: true
+  },
+  color_boba_milk: {
+    id: 'color_boba_milk', slot: 'color', name: 'Brown Sugar Boba', icon: '🤎', rarity: 'legendary',
+    light: '#fef3e2', mid: '#d6a575', dark: '#78350f', snout: '#ebd0b3', leg: '#b47b49', legBack: '#78350f', outline: '#451a03',
+    sparkleSkin: true
+  },
   color_gold: {
     id: 'color_gold', slot: 'color', name: 'Golden Pig', icon: '🪙', rarity: 'legendary',
     light: '#fef08a', mid: '#facc15', dark: '#ca8a04', snout: '#fde047', leg: '#eab308', legBack: '#a16207', outline: '#854d0e'
+  },
+  color_strawberry_shortcake: {
+    id: 'color_strawberry_shortcake', slot: 'color', name: 'Strawberry Shortcake', icon: '🍰', rarity: 'mythic',
+    light: '#fff5f8', mid: '#ff85b3', dark: '#e11d48', snout: '#ffe4ee', leg: '#fb7185', legBack: '#be123c', outline: '#881337',
+    sparkleSkin: true,
+    creamGlaze: true
+  },
+  color_cotton_candy: {
+    id: 'color_cotton_candy', slot: 'color', name: 'Cotton Candy Milk', icon: '🫧', rarity: 'mythic',
+    light: '#fce7f3', mid: '#a5b4fc', dark: '#38bdf8', snout: '#fbcfe8', leg: '#f472b6', legBack: '#6366f1', outline: '#312e81',
+    sparkleSkin: true
   },
   color_galaxy: {
     id: 'color_galaxy', slot: 'color', name: 'Galaxy Nebula', icon: '🌌', rarity: 'mythic',
@@ -80,8 +122,10 @@ export const COSTUME_ITEMS = [
   { id: 'hat_beanie', slot: 'hat', name: 'Cozy Beanie', icon: '🧶', rarity: 'common' },
   { id: 'hat_sprout', slot: 'hat', name: 'Tiny Sprout', icon: '🌱', rarity: 'common' },
   { id: 'hat_beret', slot: 'hat', name: 'Strawberry Beret', icon: '🍓', rarity: 'rare' },
+  { id: 'hat_strawberry_cap', slot: 'hat', name: 'Berry Leaf Cap', icon: '🌿', rarity: 'rare' },
   { id: 'hat_headphones', slot: 'hat', name: 'Studio Headphones', icon: '🎧', rarity: 'rare' },
   { id: 'hat_bucket', slot: 'hat', name: 'Denim Bucket', icon: '🪣', rarity: 'rare' },
+  { id: 'hat_whipped_cream', slot: 'hat', name: 'Whipped Cream Swirl', icon: '🍦', rarity: 'epic' },
   { id: 'hat_frog', slot: 'hat', name: 'Frog Bucket Hat', icon: '🐸', rarity: 'epic' },
   { id: 'hat_cat', slot: 'hat', name: 'Cat Ears', icon: '🐱', rarity: 'epic' },
   { id: 'hat_wizard', slot: 'hat', name: 'Wizard Hat', icon: '🧙', rarity: 'epic' },
@@ -129,12 +173,21 @@ export const COSTUME_ITEMS = [
 
   // === COLORS ===
   PIG_COLORS.color_peach,
-  PIG_COLORS.color_strawberry,
+  PIG_COLORS.color_vanilla_milk,
+  PIG_COLORS.color_banana_milk,
+  PIG_COLORS.color_blueberry_milk,
   PIG_COLORS.color_matcha,
+  PIG_COLORS.color_strawberry,
+  PIG_COLORS.color_taro_milk,
+  PIG_COLORS.color_mango_milk,
   PIG_COLORS.color_cloud,
   PIG_COLORS.color_midnight,
   PIG_COLORS.color_lavender,
+  PIG_COLORS.color_sakura_milk,
+  PIG_COLORS.color_boba_milk,
   PIG_COLORS.color_gold,
+  PIG_COLORS.color_strawberry_shortcake,
+  PIG_COLORS.color_cotton_candy,
   PIG_COLORS.color_galaxy,
   PIG_COLORS.color_crystal,
   PIG_COLORS.color_gingerbread,
@@ -144,6 +197,7 @@ export const COSTUME_ITEMS = [
   { id: 'aura_hearts', slot: 'aura', name: 'Floating Hearts', icon: '💕', rarity: 'rare' },
   { id: 'aura_sparkles', slot: 'aura', name: 'Starry Sparkles', icon: '✨', rarity: 'rare' },
   { id: 'aura_blossoms', slot: 'aura', name: 'Sakura Petals', icon: '🌸', rarity: 'epic' },
+  { id: 'aura_milk_bubbles', slot: 'aura', name: 'Creamy Milk Bubbles', icon: '🫧', rarity: 'legendary' },
   { id: 'aura_rainbow', slot: 'aura', name: 'Rainbow Glow', icon: '🌈', rarity: 'legendary' },
   { id: 'aura_saturn', slot: 'aura', name: 'Saturn Orbit', icon: '🪐', rarity: 'mythic' },
 
@@ -160,10 +214,11 @@ export const COSTUME_PACKS = [
     name: 'Holiday Limited Pack',
     icon: '🎄',
     coins: 55,
-    desc: 'Limited festive hats, gingerbread & frosted skins, snow & Winter Aurora!',
+    desc: 'Festive hats, gingerbread & frosted skins, snow & Winter Aurora — all 5 rarities!',
     accent: '#ef4444',
     seasonal: true,
     expiresAt: '2027-01-01T00:00:00',
+    rarityWeights: { common: 38, rare: 28, epic: 19, legendary: 10.5, mythic: 4.5 },
     pool: [
       'hat_santa', 'face_snow_blush', 'acc_ribbon',
       'hat_antlers', 'face_rudolph', 'acc_peppermint',
@@ -177,27 +232,50 @@ export const COSTUME_PACKS = [
     name: 'Cozy Pack',
     icon: '🎒',
     coins: 30,
-    desc: 'Cute everyday hats, glasses, scarves & soft pastel colors',
+    desc: 'Everyday hats, glasses & soft skins — plus a rare shot at Epic, Legendary & Mythic!',
     accent: '#34d399',
+    rarityWeights: { common: 56, rare: 26, epic: 12, legendary: 4.5, mythic: 1.5 },
     pool: [
       'hat_bow', 'hat_cap', 'hat_beanie', 'hat_sprout',
       'face_specs', 'face_blush', 'face_bandaid',
-      'acc_scarf', 'acc_collar',
-      'color_peach', 'color_strawberry', 'hat_beret'
+      'acc_scarf', 'acc_collar', 'color_peach',
+      'hat_beret', 'color_banana_milk',
+      'color_strawberry', 'hat_cat',
+      'color_sakura_milk',
+      'color_strawberry_shortcake'
+    ]
+  },
+  {
+    id: 'pack_milk_cafe',
+    name: 'Sweet Milk Café',
+    icon: '🍓',
+    coins: 45,
+    desc: 'Strawberry Milk, Taro, Banana, Sakura, Boba & Strawberry Shortcake milk pigs!',
+    accent: '#fb7185',
+    rarityWeights: { common: 36, rare: 28, epic: 21, legendary: 11, mythic: 4 },
+    pool: [
+      'color_vanilla_milk', 'hat_bow', 'face_blush',
+      'color_banana_milk', 'color_blueberry_milk', 'hat_strawberry_cap', 'hat_beret',
+      'color_strawberry', 'color_taro_milk', 'color_mango_milk', 'hat_whipped_cream',
+      'color_sakura_milk', 'color_boba_milk', 'aura_milk_bubbles',
+      'color_strawberry_shortcake', 'color_cotton_candy'
     ]
   },
   {
     id: 'pack_drip',
     name: 'Style Pack',
     icon: '🕶️',
-    coins: 60,
-    desc: 'Headphones, frog hat, shades, streetwear & fresh colors',
+    coins: 65,
+    desc: 'Streetwear, frog hat, shades, matcha & boba skins — boosted Rare & Epic odds!',
     accent: '#818cf8',
+    rarityWeights: { common: 26, rare: 30, epic: 24, legendary: 14, mythic: 6 },
     pool: [
+      'hat_cap', 'face_specs',
       'hat_headphones', 'hat_bucket', 'face_shades', 'face_monocle',
       'acc_bowtie', 'acc_backpack', 'color_matcha', 'aura_hearts',
       'hat_frog', 'hat_cat', 'face_hearts', 'acc_chain', 'color_cloud', 'color_midnight',
-      'face_visor'
+      'face_visor', 'color_boba_milk',
+      'color_crystal', 'face_star_eyes'
     ]
   },
   {
@@ -205,12 +283,15 @@ export const COSTUME_PACKS = [
     name: 'Fantasy Pack',
     icon: '🦄',
     coins: 95,
-    desc: 'Wizard gear, royal crowns, angel wings, rainbows & magic auras',
+    desc: 'Wizard gear, crowns, angel wings & cosmic auras — strong Epic & Legendary rates!',
     accent: '#c084fc',
+    rarityWeights: { common: 16, rare: 22, epic: 27, legendary: 24, mythic: 11 },
     pool: [
-      'aura_sparkles', 'hat_wizard', 'hat_witch', 'acc_cape',
-      'color_lavender', 'aura_blossoms',
-      'hat_crown', 'hat_halo', 'hat_unicorn', 'acc_wings', 'color_gold', 'aura_rainbow'
+      'hat_sprout', 'acc_collar',
+      'aura_sparkles', 'color_blueberry_milk',
+      'hat_wizard', 'hat_witch', 'acc_cape', 'color_lavender', 'aura_blossoms',
+      'hat_crown', 'hat_halo', 'hat_unicorn', 'acc_wings', 'color_gold', 'aura_rainbow',
+      'hat_cosmic_halo', 'aura_saturn'
     ]
   },
   {
@@ -218,12 +299,17 @@ export const COSTUME_PACKS = [
     name: 'Mythic Vault',
     icon: '🌌',
     coins: 150,
-    desc: 'High-tier Legendary & ultra-rare MYTHIC cosmic collectibles!',
+    desc: 'Highest Legendary & MYTHIC probabilities across cosmic & shortcake collectibles!',
     accent: '#f43f5e',
+    rarityWeights: { common: 6, rare: 11, epic: 21, legendary: 34, mythic: 28 },
     pool: [
+      'color_vanilla_milk',
+      'aura_sparkles', 'aura_hearts',
+      'color_strawberry', 'color_taro_milk', 'hat_whipped_cream',
       'hat_crown', 'color_gold', 'acc_wings', 'face_visor', 'aura_rainbow',
       'hat_diamond_crown', 'hat_cosmic_halo', 'face_star_eyes',
-      'acc_phoenix', 'color_galaxy', 'color_crystal', 'aura_saturn'
+      'acc_phoenix', 'color_galaxy', 'color_crystal', 'aura_saturn',
+      'color_strawberry_shortcake', 'color_cotton_candy'
     ]
   }
 ];
@@ -244,8 +330,43 @@ export function getPackTimeLeftLabel(pack, now = new Date()) {
 }
 
 /**
+ * Returns live tier-level drop probabilities (%) for a pack across unowned items.
+ * Each pack's `rarityWeights` defines its probability curve across Common → Mythic,
+ * re-normalized over tiers that still have unowned items (guaranteed no duplicates).
+ */
+export function getPackTierOdds(pack, unlockedSet) {
+  const remaining = pack.pool
+    .filter((id) => !unlockedSet.has(id))
+    .map((id) => ITEM_BY_ID[id])
+    .filter(Boolean);
+
+  const byTier = new Map();
+  for (const item of remaining) {
+    const arr = byTier.get(item.rarity) || [];
+    arr.push(item);
+    byTier.set(item.rarity, arr);
+  }
+
+  const tierWeights = pack.rarityWeights || {};
+  let totalTierWeight = 0;
+  for (const rarity of byTier.keys()) {
+    totalTierWeight += tierWeights[rarity] ?? RARITY_META[rarity]?.weight ?? 10;
+  }
+
+  const tierOdds = new Map();
+  if (totalTierWeight <= 0) return tierOdds;
+
+  for (const rarity of RARITY_ORDER) {
+    if (!byTier.has(rarity)) continue;
+    const tw = tierWeights[rarity] ?? RARITY_META[rarity]?.weight ?? 10;
+    tierOdds.set(rarity, (tw / totalTierWeight) * 100);
+  }
+  return tierOdds;
+}
+
+/**
  * Computes exact live drop odds (%) for each remaining unowned item in a pack
- * based on rarity weights (guaranteed no duplicates).
+ * by splitting each rarity tier's pack probability evenly across unowned items in that tier.
  */
 export function getPackDropOdds(pack, unlockedSet) {
   const remaining = pack.pool
@@ -255,15 +376,20 @@ export function getPackDropOdds(pack, unlockedSet) {
 
   if (remaining.length === 0) return new Map();
 
-  const totalWeight = remaining.reduce(
-    (sum, item) => sum + (RARITY_META[item.rarity]?.weight || 10),
-    0
-  );
-
-  const odds = new Map();
+  const byTier = new Map();
   for (const item of remaining) {
-    const w = RARITY_META[item.rarity]?.weight || 10;
-    odds.set(item.id, (w / totalWeight) * 100);
+    const arr = byTier.get(item.rarity) || [];
+    arr.push(item);
+    byTier.set(item.rarity, arr);
+  }
+
+  const tierOdds = getPackTierOdds(pack, unlockedSet);
+  const odds = new Map();
+  for (const [rarity, items] of byTier.entries()) {
+    const perItem = (tierOdds.get(rarity) || 0) / items.length;
+    for (const item of items) {
+      odds.set(item.id, perItem);
+    }
   }
   return odds;
 }
@@ -276,13 +402,11 @@ export function rollPackItem(pack, unlockedSet) {
 
   if (remaining.length === 0) return null;
 
-  const totalWeight = remaining.reduce(
-    (sum, item) => sum + (RARITY_META[item.rarity]?.weight || 10),
-    0
-  );
-  let r = Math.random() * totalWeight;
+  const odds = getPackDropOdds(pack, unlockedSet);
+  const totalPct = remaining.reduce((sum, item) => sum + (odds.get(item.id) || 0), 0);
+  let r = Math.random() * totalPct;
   for (const item of remaining) {
-    r -= RARITY_META[item.rarity]?.weight || 10;
+    r -= odds.get(item.id) || 0;
     if (r <= 0) return item;
   }
   return remaining[remaining.length - 1];
@@ -319,6 +443,20 @@ function renderAuraLayer(auraId) {
         <ellipse cx="18" cy="76" rx="4" ry="2.2" transform="rotate(20 18 76)" fill="#fbcfe8" />
         <ellipse cx="105" cy="78" rx="3.8" ry="2.2" transform="rotate(-35 105 78)" fill="#f472b6" opacity="0.85" />
         <circle cx="32" cy="18" r="2" fill="#fbcfe8" />
+      </g>
+    `;
+  }
+  if (auraId === 'aura_milk_bubbles') {
+    return `
+      <g class="pig-aura-float">
+        <circle cx="19" cy="26" r="6" fill="#ffe4ef" stroke="#fda4af" stroke-width="1.3" opacity="0.9" />
+        <circle cx="17" cy="24" r="1.6" fill="#ffffff" />
+        <circle cx="103" cy="24" r="5" fill="#fff7ed" stroke="#f9a8d4" stroke-width="1.2" opacity="0.9" />
+        <circle cx="101.4" cy="22.4" r="1.4" fill="#ffffff" />
+        <circle cx="16" cy="74" r="4.2" fill="#fce7f3" stroke="#f472b6" stroke-width="1.1" opacity="0.85" />
+        <circle cx="106" cy="76" r="5.5" fill="#ffe4ef" stroke="#fb7185" stroke-width="1.2" opacity="0.88" />
+        <circle cx="104.2" cy="74" r="1.5" fill="#ffffff" />
+        <circle cx="32" cy="15" r="2.8" fill="#ffffff" opacity="0.8" />
       </g>
     `;
   }
@@ -415,6 +553,28 @@ function renderHatLayer(hatId) {
         <circle cx="54" cy="29" r="1.1" fill="#fde047" />
         <circle cx="64" cy="27" r="1.1" fill="#fde047" />
         <circle cx="71" cy="31" r="1.1" fill="#fde047" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_strawberry_cap') {
+    return `
+      <g>
+        <path d="M46 34 C50 26, 56 26, 63 31 C70 26, 76 26, 80 34 C74 33, 69 36, 63 34 C57 36, 52 33, 46 34 Z" fill="#22c55e" stroke="#15803d" stroke-width="1.3" stroke-linejoin="round" />
+        <path d="M63 29 Q64 21 67 17" fill="none" stroke="#15803d" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="71" cy="24" r="4.5" fill="#fb7185" stroke="#be123c" stroke-width="1.1" />
+        <circle cx="70" cy="23" r="0.8" fill="#fef08a" />
+        <circle cx="72.5" cy="25" r="0.8" fill="#fef08a" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_whipped_cream') {
+    return `
+      <g>
+        <ellipse cx="63" cy="32" rx="15" ry="5.5" fill="#fff7ed" stroke="#f9a8d4" stroke-width="1.3" />
+        <ellipse cx="63" cy="26" rx="11" ry="5" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.2" />
+        <path d="M56 23 C58 14, 68 14, 70 23 Z" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.2" />
+        <circle cx="65" cy="14" r="4" fill="#f43f5e" stroke="#9f1239" stroke-width="1.1" />
+        <circle cx="63.6" cy="12.7" r="1.1" fill="#ffe4ef" />
       </g>
     `;
   }
@@ -776,6 +936,13 @@ export function renderPigSVG(mood = 'happy', equipped = {}, width = 94, height =
 
       <!-- Soft glossy highlight -->
       <ellipse cx="50" cy="46" rx="18" ry="9.5" fill="rgba(255,255,255,0.22)" />
+
+      ${palette.creamGlaze ? `
+        <path d="M32 48 Q42 34 58 33 Q76 34 86 48 Q80 54 74 47 Q66 56 58 48 Q50 56 42 47 Q36 53 32 48 Z" fill="#fff7fa" opacity="0.82" />
+        <circle cx="48" cy="41" r="1.6" fill="#f43f5e" opacity="0.85" />
+        <circle cx="64" cy="40" r="1.6" fill="#f43f5e" opacity="0.85" />
+        <circle cx="73" cy="44" r="1.4" fill="#fb7185" opacity="0.85" />
+      ` : ''}
 
       ${palette.sparkleSkin ? `
         <g fill="#ffffff" opacity="0.85">
