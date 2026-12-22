@@ -139,8 +139,9 @@ function openConfirmSellModal(app, itemId) {
   const html = `
     <div style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:9px; padding:4px 0;">
       <div>${renderPigSVG('happy', previewEquipped, 100, 90)}</div>
-      <div style="display:flex; align-items:center; gap:6px;">
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;">
         ${renderRarityBadge(item.rarity)}
+        ${item.seasonal ? renderLimitedBadge() : ''}
         ${count > 1 ? `<span class="dup-qty-pill">×${count} → ×${count - 1}</span>` : ''}
       </div>
       <div>
@@ -193,6 +194,10 @@ function renderRarityBadge(rarity) {
       ${meta.label}
     </span>
   `;
+}
+
+function renderLimitedBadge() {
+  return `<span class="limited-tag">❄ LIMITED</span>`;
 }
 
 function renderWeeklyCoinsChartSVG(dailyEarnedByDate = {}) {
@@ -268,7 +273,8 @@ export function renderPiggyView(container, app) {
   const today = getTodayKey(now);
   const lvl = getPiggyLevelInfo(g.lifetimeCoins || 0);
   const earnedToday = (g.dailyEarnedByDate && g.dailyEarnedByDate[today]) || 0;
-  const shopTab = ui.piggyShopTab || 'packs'; // 'packs' | 'closet' | 'stats'
+  const shopTab = ui.piggyShopTab || 'packs'; // 'packs' | 'closet' | 'leaderboard' | 'stats'
+  const closetMode = ui.piggyClosetMode || 'slot'; // 'slot' | 'pack'
   const closetSlot = ui.piggyClosetSlot || 'hat';
 
   const unlockedSet = new Set(g.unlockedItems);
@@ -276,14 +282,27 @@ export function renderPiggyView(container, app) {
   const seasonalPacks = availablePacks.filter((p) => p.seasonal);
   const standardPacks = availablePacks.filter((p) => !p.seasonal);
 
+  const closetPacks = COSTUME_PACKS.filter(
+    (p) => isPackAvailable(p, now) || p.pool.some((id) => unlockedSet.has(id))
+  );
+  const activeClosetPack =
+    closetPacks.find((p) => p.id === ui.piggyClosetPackId) || closetPacks[0] || null;
+  const closetPackId = activeClosetPack ? activeClosetPack.id : '';
+
   const xmasActive = seasonalPacks.some((p) => p.id === 'pack_christmas_2026');
   const visibleCollectibles = COSTUME_ITEMS.filter(
     (item) => !item.seasonal || xmasActive || unlockedSet.has(item.id)
   );
   const ownedCount = visibleCollectibles.filter((i) => unlockedSet.has(i.id)).length;
-  const slotItems = visibleCollectibles
-    .filter((i) => i.slot === closetSlot)
-    .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
+  const displayedClosetItems =
+    closetMode === 'pack' && activeClosetPack
+      ? activeClosetPack.pool
+          .map((id) => ITEM_BY_ID[id])
+          .filter(Boolean)
+          .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity))
+      : visibleCollectibles
+          .filter((i) => i.slot === closetSlot)
+          .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
 
   let mood = 'happy';
   let speech = 'Preview any pack to try on costumes before opening!';
@@ -421,13 +440,14 @@ export function renderPiggyView(container, app) {
       </div>
     ` : shopTab === 'closet' ? `
       <!-- Dress-Up Closet -->
-      <div class="closet-top-bar">
-        <div class="h-scroll" style="flex:1; min-width:0;">
-          ${SLOT_TABS.map(([slot, label]) => `
-            <button class="chip ${closetSlot === slot ? 'active' : ''}" data-closet-slot="${slot}">
-              ${label}
-            </button>
-          `).join('')}
+      <div class="closet-header-controls">
+        <div class="closet-mode-pills">
+          <button type="button" class="closet-mode-pill ${closetMode === 'slot' ? 'active' : ''}" data-closet-mode="slot">
+            By Slot
+          </button>
+          <button type="button" class="closet-mode-pill ${closetMode === 'pack' ? 'active' : ''}" data-closet-mode="pack">
+            📦 By Pack
+          </button>
         </div>
         <button
           type="button"
@@ -440,6 +460,59 @@ export function renderPiggyView(container, app) {
         </button>
       </div>
 
+      ${closetMode === 'pack' ? `
+        <div class="h-scroll" style="margin-bottom:8px;">
+          ${closetPacks.map((pack) => {
+            const pUnlocked = pack.pool.filter((id) => unlockedSet.has(id)).length;
+            return `
+              <button class="chip ${closetPackId === pack.id ? 'active' : ''}" data-closet-pack="${pack.id}">
+                ${pack.icon} ${escapeHtml(pack.name.replace(/ Pack$/, ''))} <span class="pack-chip-count">${pUnlocked}/${pack.pool.length}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${activeClosetPack ? (() => {
+          const pUnlocked = activeClosetPack.pool.filter((id) => unlockedSet.has(id)).length;
+          const pTotal = activeClosetPack.pool.length;
+          const pPct = Math.round((pUnlocked / Math.max(1, pTotal)) * 100);
+          const packAvailable = isPackAvailable(activeClosetPack, now);
+          const canBuyPack = packAvailable && g.coins >= activeClosetPack.coins;
+          return `
+            <div class="closet-pack-summary" style="--pack-accent:${activeClosetPack.accent};">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div style="display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;">
+                  <span style="font-size:16px;">${activeClosetPack.icon}</span>
+                  <strong style="font-size:12px;">${escapeHtml(activeClosetPack.name)}</strong>
+                  ${activeClosetPack.seasonal ? renderLimitedBadge() : ''}
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                  <span style="font-family:var(--font-mono); font-size:11px; font-weight:700; color:var(--text-secondary);">
+                    ${pUnlocked}/${pTotal}
+                  </span>
+                  ${packAvailable ? `
+                    <button type="button" class="btn btn-sm ${canBuyPack ? 'btn-gold' : ''}" data-open-pack="${activeClosetPack.id}" style="padding:2px 8px; font-size:10.5px;" ${!canBuyPack ? 'disabled' : ''}>
+                      Open ${activeClosetPack.coins}🪙
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+              <div class="closet-pack-progress-track">
+                <div class="closet-pack-progress-fill" style="width:${pPct}%; background:${activeClosetPack.accent};"></div>
+              </div>
+            </div>
+          `;
+        })() : ''}
+      ` : `
+        <div class="h-scroll" style="margin-bottom:8px;">
+          ${SLOT_TABS.map(([slot, label]) => `
+            <button class="chip ${closetSlot === slot ? 'active' : ''}" data-closet-slot="${slot}">
+              ${label}
+            </button>
+          `).join('')}
+        </div>
+      `}
+
       ${ui.piggySellMode ? `
         <div class="sell-mode-banner">
           Tap any owned item below to sell it for coins.
@@ -447,7 +520,7 @@ export function renderPiggyView(container, app) {
       ` : ''}
 
       <div class="closet-grid">
-        ${!ui.piggySellMode && closetSlot !== 'color' ? `
+        ${closetMode === 'slot' && !ui.piggySellMode && closetSlot !== 'color' ? `
           <button
             type="button"
             class="closet-item owned ${!g.equipped[closetSlot] ? 'equipped' : ''}"
@@ -459,27 +532,29 @@ export function renderPiggyView(container, app) {
           </button>
         ` : ''}
 
-        ${slotItems.map((item) => {
+        ${displayedClosetItems.map((item) => {
           const owned = unlockedSet.has(item.id);
           const count = owned ? (g.itemCounts[item.id] || 1) : 0;
           const isEquipped = g.equipped[item.slot] === item.id;
           const sellable = owned && canSellItem(g, item.id);
           const sellVal = sellable ? getNextDuplicateSellPrice(g, item.id) : 0;
           const rMeta = RARITY_META[item.rarity] || RARITY_META.common;
+          const isLimited = Boolean(item.seasonal);
 
           if (ui.piggySellMode) {
             return `
               <button
                 type="button"
-                class="closet-item ${sellable ? 'owned sellable' : 'locked'} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''}"
+                class="closet-item ${sellable ? 'owned sellable' : 'locked'} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''} ${isLimited ? 'limited-item' : ''}"
                 style="--rarity:${rMeta.color};"
                 ${sellable ? `data-sell-item="${item.id}"` : 'disabled'}
-                title="${sellable ? `Sell ${item.name} for +${sellVal}🪙` : owned ? 'Starter item (cannot be sold)' : 'Locked'}"
+                title="${sellable ? `Sell ${item.name}${isLimited ? ' (Limited Edition)' : ''} for +${sellVal}🪙` : owned ? 'Starter item (cannot be sold)' : 'Locked'}"
               >
                 <span class="closet-rarity-dot" style="background:${rMeta.color};"></span>
                 ${count > 1 ? `<span class="closet-count-badge">×${count}</span>` : ''}
                 <span class="closet-icon">${owned ? item.icon : '🔒'}</span>
                 <span class="closet-name">${owned ? escapeHtml(item.name) : rMeta.label}</span>
+                ${isLimited ? `<span class="closet-limited-tag">❄ LTD</span>` : ''}
                 ${sellable
                   ? `<span class="closet-sell-tag">+${sellVal}🪙</span>`
                   : owned
@@ -492,15 +567,16 @@ export function renderPiggyView(container, app) {
           return `
             <button
               type="button"
-              class="closet-item ${owned ? 'owned' : 'locked'} ${isEquipped ? 'equipped' : ''} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''}"
+              class="closet-item ${owned ? 'owned' : 'locked'} ${isEquipped ? 'equipped' : ''} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''} ${isLimited ? 'limited-item' : ''}"
               style="--rarity:${rMeta.color};"
               ${owned ? `data-equip-slot="${item.slot}" data-equip-id="${item.id}"` : 'disabled'}
-              title="${owned ? `${item.name} (${rMeta.label}${count > 1 ? ` · ×${count}` : ''}) — Click to equip` : `Locked (${rMeta.label}) — Open packs to unlock!`}"
+              title="${owned ? `${item.name} (${rMeta.label}${isLimited ? ' · Limited Edition' : ''}${count > 1 ? ` · ×${count}` : ''}) — Click to equip` : `Locked (${rMeta.label}${isLimited ? ' · Limited Edition' : ''}) — Open packs to unlock!`}"
             >
               <span class="closet-rarity-dot" style="background:${rMeta.color};"></span>
               ${count > 1 ? `<span class="closet-count-badge">×${count}</span>` : ''}
               <span class="closet-icon">${owned ? item.icon : '🔒'}</span>
               <span class="closet-name">${owned ? escapeHtml(item.name) : rMeta.label}</span>
+              ${isLimited ? `<span class="closet-limited-tag">❄ LTD</span>` : ''}
             </button>
           `;
         }).join('')}
@@ -508,7 +584,7 @@ export function renderPiggyView(container, app) {
 
       ${(() => {
         if (ui.piggySellMode) return '';
-        const eqId = g.equipped[closetSlot];
+        const eqId = closetMode === 'slot' ? g.equipped[closetSlot] : '';
         const eqItem = eqId ? ITEM_BY_ID[eqId] : null;
         const canSellEq = eqItem && canSellItem(g, eqItem.id);
         const eqSellVal = canSellEq ? getNextDuplicateSellPrice(g, eqItem.id) : 0;
@@ -522,6 +598,7 @@ export function renderPiggyView(container, app) {
                 <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                   ${escapeHtml(eqItem.name)}
                 </span>
+                ${eqItem.seasonal ? renderLimitedBadge() : ''}
                 ${eqCount > 1 ? `<span class="dup-qty-pill">×${eqCount}</span>` : ''}
               </div>
               <button type="button" class="btn btn-sm btn-gold" data-sell-item="${eqItem.id}" style="padding:3px 9px; font-size:10.5px; flex-shrink:0;">
@@ -543,6 +620,7 @@ export function renderPiggyView(container, app) {
                       <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                         ${escapeHtml(item.name)}
                       </span>
+                      ${item.seasonal ? renderLimitedBadge() : ''}
                       <span class="dup-qty-pill">×${count}</span>
                     </div>
                     <button type="button" class="btn btn-sm btn-gold" data-sell-dup="${item.id}" style="padding:3px 8px; font-size:10.5px;">
@@ -655,6 +733,20 @@ export function renderPiggyView(container, app) {
     });
   });
 
+  container.querySelectorAll('[data-closet-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.piggyClosetMode = btn.dataset.closetMode;
+      app.render();
+    });
+  });
+
+  container.querySelectorAll('[data-closet-pack]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.piggyClosetPackId = btn.dataset.closetPack;
+      app.render();
+    });
+  });
+
   container.querySelectorAll('[data-closet-slot]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.piggyClosetSlot = btn.dataset.closetSlot;
@@ -713,8 +805,9 @@ function openPackPreviewModal(app, pack) {
               ${tryingItem ? `${tryingItem.icon} ${escapeHtml(tryingItem.name)}` : 'Your Pig'}
             </div>
             ${tryingItem ? `
-              <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
+              <div style="display:flex; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;">
                 ${renderRarityBadge(tryingItem.rarity)}
+                ${tryingItem.seasonal ? renderLimitedBadge() : ''}
                 <span style="font-size:10.5px; color:var(--text-muted);">${SLOT_LABELS[tryingItem.slot] || tryingItem.slot}</span>
               </div>
             ` : ''}
@@ -975,8 +1068,9 @@ function openMysteryPack(app, pack) {
         <div class="reveal-flash"></div>
 
         <div class="reveal-pop" style="display:flex; flex-direction:column; align-items:center; gap:9px; width:100%;">
-          <div style="display:flex; align-items:center; gap:6px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;">
             ${renderRarityBadge(item.rarity)}
+            ${item.seasonal ? renderLimitedBadge() : ''}
             ${isDuplicate ? `<span class="dup-reveal-badge">DUPLICATE · ×${newCount}</span>` : ''}
           </div>
 

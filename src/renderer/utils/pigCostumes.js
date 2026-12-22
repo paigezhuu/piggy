@@ -99,6 +99,11 @@ export const PIG_COLORS = {
     sparkleSkin: true
   },
   // Seasonal Christmas colors
+  color_cocoa: {
+    id: 'color_cocoa', slot: 'color', name: 'Hot Cocoa Pig', icon: '☕', rarity: 'common',
+    light: '#f5e1ce', mid: '#8b5a3c', dark: '#4a2c1a', snout: '#d4a684', leg: '#73482f', legBack: '#4a2c1a', outline: '#331c0f',
+    seasonal: 'christmas'
+  },
   color_gingerbread: {
     id: 'color_gingerbread', slot: 'color', name: 'Gingerbread Pig', icon: '🍪', rarity: 'epic',
     light: '#e6b88a', mid: '#b97a45', dark: '#7c4a21', snout: '#d99b66', leg: '#a16230', legBack: '#6b3e1a', outline: '#522e12',
@@ -138,6 +143,7 @@ export const COSTUME_ITEMS = [
 
   // Seasonal Christmas Hats
   { id: 'hat_santa', slot: 'hat', name: 'Santa Hat', icon: '🎅', rarity: 'common', seasonal: 'christmas' },
+  { id: 'hat_elf', slot: 'hat', name: 'Elf Hat', icon: '🧝', rarity: 'common', seasonal: 'christmas' },
   { id: 'hat_antlers', slot: 'hat', name: 'Reindeer Antlers', icon: '🦌', rarity: 'rare', seasonal: 'christmas' },
   { id: 'hat_snowman', slot: 'hat', name: 'Snowman Top Hat', icon: '🎩', rarity: 'epic', seasonal: 'christmas' },
   { id: 'hat_frost_crown', slot: 'hat', name: 'Frost Monarch Crown', icon: '❄️', rarity: 'mythic', seasonal: 'christmas' },
@@ -190,6 +196,7 @@ export const COSTUME_ITEMS = [
   PIG_COLORS.color_cotton_candy,
   PIG_COLORS.color_galaxy,
   PIG_COLORS.color_crystal,
+  PIG_COLORS.color_cocoa,
   PIG_COLORS.color_gingerbread,
   PIG_COLORS.color_frost,
 
@@ -202,6 +209,7 @@ export const COSTUME_ITEMS = [
   { id: 'aura_saturn', slot: 'aura', name: 'Saturn Orbit', icon: '🪐', rarity: 'mythic' },
 
   // Seasonal Christmas Auras
+  { id: 'aura_reindeer', slot: 'aura', name: 'Reindeer Sleigh Night', icon: '🦌', rarity: 'rare', seasonal: 'christmas' },
   { id: 'aura_snow', slot: 'aura', name: 'Falling Snow', icon: '🌨️', rarity: 'legendary', seasonal: 'christmas' },
   { id: 'aura_aurora', slot: 'aura', name: 'Winter Aurora', icon: '🌌', rarity: 'mythic', seasonal: 'christmas' }
 ];
@@ -214,14 +222,14 @@ export const COSTUME_PACKS = [
     name: 'Holiday Limited Pack',
     icon: '🎄',
     coins: 55,
-    desc: 'Festive hats, gingerbread & frosted skins, snow & Winter Aurora — all 5 rarities!',
+    desc: '100% exclusive Limited Edition holiday skins, Reindeer Sleigh backdrop & Winter Aurora!',
     accent: '#ef4444',
     seasonal: true,
     expiresAt: '2027-01-01T00:00:00',
     rarityWeights: { common: 73.0, rare: 23.1, epic: 2.7, legendary: 0.82, mythic: 0.38 },
     pool: [
-      'hat_santa', 'face_snow_blush', 'acc_ribbon', 'hat_beanie', 'acc_scarf',
-      'hat_antlers', 'face_rudolph', 'acc_peppermint', 'hat_beret',
+      'hat_santa', 'hat_elf', 'face_snow_blush', 'acc_ribbon', 'color_cocoa',
+      'hat_antlers', 'face_rudolph', 'acc_peppermint', 'aura_reindeer',
       'hat_snowman', 'acc_lights', 'color_gingerbread',
       'color_frost', 'aura_snow',
       'hat_frost_crown', 'aura_aurora'
@@ -485,6 +493,30 @@ function renderAuraLayer(auraId) {
       </g>
     `;
   }
+  if (auraId === 'aura_reindeer') {
+    return `
+      <g class="pig-aura-float">
+        <!-- Cozy winter night moon & stardust trail -->
+        <circle cx="99" cy="20" r="9" fill="#fef08a" opacity="0.88" />
+        <circle cx="102.5" cy="18" r="7.5" fill="#1e293b" opacity="0.28" />
+        <path d="M10 34 Q42 16 86 24" fill="none" stroke="#fde047" stroke-width="1.6" stroke-dasharray="3 4" opacity="0.8" />
+        <!-- Tiny leaping reindeer silhouette -->
+        <g transform="translate(15, 16) scale(0.85)" fill="#b45309" stroke="#78350f" stroke-width="0.7">
+          <ellipse cx="10" cy="12" rx="6.5" ry="3.4" transform="rotate(-12 10 12)" />
+          <circle cx="17" cy="8.5" r="2.6" />
+          <circle cx="19.5" cy="8.2" r="1" fill="#ef4444" stroke="none" />
+          <path d="M16 6 L14.5 2 M16 6 L17.8 2.2" fill="none" stroke="#92400e" stroke-width="1.1" stroke-linecap="round" />
+          <path d="M6 14 L3 18 M13 13 L15.5 17" fill="none" stroke="#78350f" stroke-width="1.2" stroke-linecap="round" />
+        </g>
+        <!-- Pine tree tips & snow sparkles -->
+        <polygon points="10,88 16,74 22,88" fill="#15803d" opacity="0.75" />
+        <polygon points="98,88 105,72 112,88" fill="#15803d" opacity="0.75" />
+        <circle cx="38" cy="14" r="1.6" fill="#fef9c3" opacity="0.9" />
+        <circle cx="76" cy="12" r="1.4" fill="#e0f2fe" opacity="0.85" />
+        <circle cx="108" cy="48" r="1.5" fill="#fef08a" opacity="0.8" />
+      </g>
+    `;
+  }
   if (auraId === 'aura_snow') {
     return `
       <g class="pig-aura-float" fill="#e0f2fe" opacity="0.9">
@@ -695,6 +727,15 @@ function renderHatLayer(hatId) {
         <path d="M46 33 C50 12, 74 10, 86 24 C77 25, 76 31, 78 33 Z" fill="#dc2626" stroke="#991b1b" stroke-width="1.3" />
         <rect x="44" y="30" width="37" height="6.5" rx="3.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.1" />
         <circle cx="87" cy="25" r="4.5" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.1" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_elf') {
+    return `
+      <g>
+        <path d="M46 34 C49 14, 71 10, 85 18 C75 21, 76 29, 78 34 Z" fill="#16a34a" stroke="#15803d" stroke-width="1.3" />
+        <path d="M44 34 L50 29 L56 34 L62 29 L68 34 L74 29 L80 34 L79 37 L45 37 Z" fill="#dc2626" stroke="#991b1b" stroke-width="1" stroke-linejoin="round" />
+        <circle cx="86" cy="19" r="3.6" fill="#facc15" stroke="#b45309" stroke-width="1.1" />
       </g>
     `;
   }
