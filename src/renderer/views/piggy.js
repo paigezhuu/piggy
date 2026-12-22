@@ -261,7 +261,7 @@ export function renderPiggyView(container, app) {
           const collected = pack.pool.length - remaining.length;
           const isComplete = remaining.length === 0;
           const canAfford = !isComplete && g.coins >= pack.coins;
-          const isMythicPack = pack.id === 'pack_mythic';
+          const isMythicPack = pack.id === 'pack_cosmic';
           return `
             <div class="pack-card ${canAfford ? 'affordable' : ''} ${isComplete ? 'complete' : ''} ${isMythicPack ? 'mythic-pack' : ''}" style="--pack-accent:${pack.accent};">
               <div class="pack-icon">${pack.icon}</div>
@@ -481,7 +481,11 @@ function openPackPreviewModal(app, pack) {
             ${RARITY_ORDER.filter((r) => tierOdds.has(r)).map((r) => {
               const meta = RARITY_META[r];
               const pct = tierOdds.get(r);
-              const pctStr = pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct);
+              const pctStr = pct < 1
+                ? pct.toFixed(2).replace(/0$/, '')
+                : pct < 10
+                  ? pct.toFixed(1).replace(/\.0$/, '')
+                  : Math.round(pct);
               return `
                 <span style="font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:999px; color:${meta.color}; background:${meta.color}1a; border:1px solid ${meta.color}40;">
                   ${meta.label} ${pctStr}%
@@ -500,7 +504,7 @@ function openPackPreviewModal(app, pack) {
             const chanceLabel = owned
               ? '✓ Owned'
               : chance !== undefined
-                ? `${chance < 1 ? chance.toFixed(1) : Math.round(chance)}%`
+                ? (chance < 1 ? `${chance.toFixed(2).replace(/0$/, '')}%` : chance < 10 ? `${chance.toFixed(1).replace(/\.0$/, '')}%` : `${Math.round(chance)}%`)
                 : '';
             return `
               <button

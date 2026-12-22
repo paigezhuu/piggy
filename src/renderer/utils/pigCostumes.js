@@ -5,11 +5,11 @@
  */
 
 export const RARITY_META = {
-  common: { label: 'Common', color: '#94a3b8', weight: 52 },
-  rare: { label: 'Rare', color: '#38bdf8', weight: 28 },
-  epic: { label: 'Epic', color: '#c084fc', weight: 13 },
-  legendary: { label: 'Legendary', color: '#fbbf24', weight: 5.5 },
-  mythic: { label: 'MYTHIC', color: '#f43f5e', weight: 1.5, ultra: true }
+  common: { label: 'Common', color: '#94a3b8', weight: 73.0 },
+  rare: { label: 'Rare', color: '#38bdf8', weight: 23.1 },
+  epic: { label: 'Epic', color: '#c084fc', weight: 2.7 },
+  legendary: { label: 'Legendary', color: '#fbbf24', weight: 0.82 },
+  mythic: { label: 'MYTHIC', color: '#f43f5e', weight: 0.38, ultra: true }
 };
 
 export const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary', 'mythic'];
@@ -218,10 +218,10 @@ export const COSTUME_PACKS = [
     accent: '#ef4444',
     seasonal: true,
     expiresAt: '2027-01-01T00:00:00',
-    rarityWeights: { common: 38, rare: 28, epic: 19, legendary: 10.5, mythic: 4.5 },
+    rarityWeights: { common: 73.0, rare: 23.1, epic: 2.7, legendary: 0.82, mythic: 0.38 },
     pool: [
-      'hat_santa', 'face_snow_blush', 'acc_ribbon',
-      'hat_antlers', 'face_rudolph', 'acc_peppermint',
+      'hat_santa', 'face_snow_blush', 'acc_ribbon', 'hat_beanie', 'acc_scarf',
+      'hat_antlers', 'face_rudolph', 'acc_peppermint', 'hat_beret',
       'hat_snowman', 'acc_lights', 'color_gingerbread',
       'color_frost', 'aura_snow',
       'hat_frost_crown', 'aura_aurora'
@@ -232,17 +232,15 @@ export const COSTUME_PACKS = [
     name: 'Cozy Pack',
     icon: '🎒',
     coins: 30,
-    desc: 'Everyday hats, glasses & soft skins — plus a rare shot at Epic, Legendary & Mythic!',
+    desc: 'Comfy everyday hats, cozy colors & a rare shot at Starlight Eyes!',
     accent: '#34d399',
-    rarityWeights: { common: 56, rare: 26, epic: 12, legendary: 4.5, mythic: 1.5 },
+    rarityWeights: { common: 75.5, rare: 21.5, epic: 2.2, legendary: 0.6, mythic: 0.2 },
     pool: [
-      'hat_bow', 'hat_cap', 'hat_beanie', 'hat_sprout',
-      'face_specs', 'face_blush', 'face_bandaid',
-      'acc_scarf', 'acc_collar', 'color_peach',
-      'hat_beret', 'color_banana_milk',
-      'color_strawberry', 'hat_cat',
-      'color_sakura_milk',
-      'color_strawberry_shortcake'
+      'hat_bow', 'hat_cap', 'hat_beanie', 'hat_sprout', 'color_peach',
+      'hat_beret', 'acc_backpack', 'color_banana_milk', 'aura_hearts',
+      'hat_cat', 'face_hearts', 'color_cloud',
+      'hat_halo', 'color_sakura_milk',
+      'face_star_eyes'
     ]
   },
   {
@@ -250,12 +248,12 @@ export const COSTUME_PACKS = [
     name: 'Sweet Milk Café',
     icon: '🍓',
     coins: 45,
-    desc: 'Strawberry Milk, Taro, Banana, Sakura, Boba & Strawberry Shortcake milk pigs!',
+    desc: 'Strawberry Milk, Taro, Banana, Sakura, Boba & Mythic Shortcake + Cotton Candy!',
     accent: '#fb7185',
-    rarityWeights: { common: 36, rare: 28, epic: 21, legendary: 11, mythic: 4 },
+    rarityWeights: { common: 73.5, rare: 22.8, epic: 2.6, legendary: 0.75, mythic: 0.35 },
     pool: [
-      'color_vanilla_milk', 'hat_bow', 'face_blush',
-      'color_banana_milk', 'color_blueberry_milk', 'hat_strawberry_cap', 'hat_beret',
+      'color_vanilla_milk', 'hat_bow', 'face_blush', 'face_bandaid', 'acc_scarf',
+      'color_banana_milk', 'color_blueberry_milk', 'color_matcha', 'hat_strawberry_cap',
       'color_strawberry', 'color_taro_milk', 'color_mango_milk', 'hat_whipped_cream',
       'color_sakura_milk', 'color_boba_milk', 'aura_milk_bubbles',
       'color_strawberry_shortcake', 'color_cotton_candy'
@@ -265,51 +263,48 @@ export const COSTUME_PACKS = [
     id: 'pack_drip',
     name: 'Style Pack',
     icon: '🕶️',
-    coins: 65,
-    desc: 'Streetwear, frog hat, shades, matcha & boba skins — boosted Rare & Epic odds!',
+    coins: 55,
+    desc: 'Streetwear, frog hat, shades & Mythic Crystal Prism + Diamond Tiara!',
     accent: '#818cf8',
-    rarityWeights: { common: 26, rare: 30, epic: 24, legendary: 14, mythic: 6 },
+    rarityWeights: { common: 72.5, rare: 23.6, epic: 2.7, legendary: 0.82, mythic: 0.38 },
     pool: [
-      'hat_cap', 'face_specs',
-      'hat_headphones', 'hat_bucket', 'face_shades', 'face_monocle',
-      'acc_bowtie', 'acc_backpack', 'color_matcha', 'aura_hearts',
-      'hat_frog', 'hat_cat', 'face_hearts', 'acc_chain', 'color_cloud', 'color_midnight',
+      'hat_cap', 'face_specs', 'face_bandaid', 'acc_collar', 'acc_scarf',
+      'hat_headphones', 'hat_bucket', 'face_shades', 'face_monocle', 'acc_bowtie',
+      'hat_frog', 'hat_cat', 'acc_chain', 'color_midnight',
       'face_visor', 'color_boba_milk',
-      'color_crystal', 'face_star_eyes'
+      'color_crystal', 'hat_diamond_crown'
     ]
   },
   {
     id: 'pack_fantasy',
     name: 'Fantasy Pack',
     icon: '🦄',
-    coins: 95,
-    desc: 'Wizard gear, crowns, angel wings & cosmic auras — strong Epic & Legendary rates!',
+    coins: 70,
+    desc: 'Wizard gear, crowns, angel wings, rainbows & Mythic Phoenix Wings!',
     accent: '#c084fc',
-    rarityWeights: { common: 16, rare: 22, epic: 27, legendary: 24, mythic: 11 },
+    rarityWeights: { common: 72.0, rare: 23.9, epic: 2.8, legendary: 0.88, mythic: 0.42 },
     pool: [
-      'hat_sprout', 'acc_collar',
-      'aura_sparkles', 'color_blueberry_milk',
-      'hat_wizard', 'hat_witch', 'acc_cape', 'color_lavender', 'aura_blossoms',
-      'hat_crown', 'hat_halo', 'hat_unicorn', 'acc_wings', 'color_gold', 'aura_rainbow',
-      'hat_cosmic_halo', 'aura_saturn'
+      'hat_sprout', 'hat_beanie', 'face_blush', 'acc_collar', 'color_peach',
+      'aura_sparkles', 'aura_hearts', 'hat_beret', 'color_blueberry_milk',
+      'hat_wizard', 'acc_cape', 'color_lavender', 'aura_blossoms',
+      'hat_crown', 'hat_unicorn', 'acc_wings', 'aura_rainbow',
+      'acc_phoenix'
     ]
   },
   {
-    id: 'pack_mythic',
-    name: 'Mythic Vault',
-    icon: '🌌',
-    coins: 150,
-    desc: 'Highest Legendary & MYTHIC probabilities across cosmic & shortcake collectibles!',
+    id: 'pack_cosmic',
+    name: 'Cosmic Pack',
+    icon: '🪐',
+    coins: 85,
+    desc: 'Starlight berets, golden treasures & Mythic Galaxy Nebula, Cosmic Halo + Saturn!',
     accent: '#f43f5e',
-    rarityWeights: { common: 6, rare: 11, epic: 21, legendary: 34, mythic: 28 },
+    rarityWeights: { common: 71.5, rare: 24.2, epic: 2.9, legendary: 0.95, mythic: 0.45 },
     pool: [
-      'color_vanilla_milk',
-      'aura_sparkles', 'aura_hearts',
-      'color_strawberry', 'color_taro_milk', 'hat_whipped_cream',
-      'hat_crown', 'color_gold', 'acc_wings', 'face_visor', 'aura_rainbow',
-      'hat_diamond_crown', 'hat_cosmic_halo', 'face_star_eyes',
-      'acc_phoenix', 'color_galaxy', 'color_crystal', 'aura_saturn',
-      'color_strawberry_shortcake', 'color_cotton_candy'
+      'color_vanilla_milk', 'face_specs', 'hat_beanie', 'acc_collar', 'face_blush',
+      'aura_sparkles', 'hat_headphones', 'color_matcha', 'face_monocle',
+      'hat_witch', 'color_cloud', 'color_midnight', 'color_taro_milk',
+      'color_gold', 'hat_halo', 'face_visor',
+      'color_galaxy', 'hat_cosmic_halo', 'aura_saturn'
     ]
   }
 ];
