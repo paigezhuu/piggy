@@ -64,9 +64,10 @@ function getNextDuplicateSellPrice(g, itemId) {
     const v = Number(queue[queue.length - 1]);
     if (Number.isFinite(v) && v >= 1) return Math.round(v);
   }
-  // Fallback: 60% of the cheapest pack containing this item
+  // Fallback: rarity-scaled sell value based on the cheapest pack containing this item
   const pack = COSTUME_PACKS.find((p) => p.pool.includes(itemId));
-  return getDuplicateSellValue(pack ? pack.coins : 30);
+  const item = ITEM_BY_ID[itemId];
+  return getDuplicateSellValue(pack ? pack.coins : 30, item ? item.rarity : 'common');
 }
 
 function sellOneDuplicate(app, itemId) {
@@ -80,14 +81,16 @@ function sellOneDuplicate(app, itemId) {
 
   const queue = Array.isArray(g.duplicateSellPrices[itemId]) ? g.duplicateSellPrices[itemId] : [];
   const sellCoins = queue.length > 0
-    ? Math.max(1, Math.round(Number(queue.pop()) || 18))
+    ? Math.max(1, Math.round(Number(queue.pop()) || 14))
     : getNextDuplicateSellPrice(g, itemId);
   g.duplicateSellPrices[itemId] = queue;
   g.itemCounts[itemId] = currentCount - 1;
 
-  // Refund 60% back to spendable coins without inflating lifetimeCoins (leaderboard net worth)
-  const maxAllowed = Math.max(g.coins || 0, g.lifetimeCoins || 0);
-  g.coins = Math.min(maxAllowed, (g.coins || 0) + sellCoins);
+  // Credit sell-back coins; only raise lifetimeCoins if a rare/mythic profit lifts coins above lifetimeCoins
+  g.coins = (g.coins || 0) + sellCoins;
+  if (g.coins > (g.lifetimeCoins || 0)) {
+    g.lifetimeCoins = g.coins;
+  }
 
   const item = ITEM_BY_ID[itemId];
   const itemName = item ? item.name : itemId;
@@ -266,14 +269,7 @@ export function renderPiggyView(container, app) {
     ${shopTab === 'packs' ? `
       <!-- Duplicates Mode Toggle -->
       <div class="dup-toggle-bar">
-        <div style="min-width:0;">
-          <div style="font-size:11.5px; font-weight:700;">Allow Duplicates</div>
-          <div style="font-size:10px; color:var(--text-muted);">
-            ${g.allowDuplicates
-              ? 'True rarity odds · Keep ×2+ or sell extras for 60% back'
-              : 'Guaranteed new item every pull until box is complete'}
-          </div>
-        </div>
+        <div style="font-size:11.5px; font-weight:700;">Allow Duplicates</div>
         <label class="switch">
           <input id="toggle-allow-dups" type="checkbox" ${g.allowDuplicates ? 'checked' : ''} />
           <span class="slider"></span>
@@ -325,9 +321,7 @@ export function renderPiggyView(container, app) {
       }).join('')}
 
       <!-- Standard Mystery Packs -->
-      <div class="section-label" style="margin-top:4px;">
-        Mystery Packs (${g.allowDuplicates ? 'Duplicates On · 60% Sell-Back' : 'No Duplicates'})
-      </div>
+      <div class="section-label" style="margin-top:4px;">Mystery Packs</div>
       <div class="pack-grid-2">
         ${standardPacks.map((pack) => {
           const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
@@ -497,7 +491,7 @@ export function renderPiggyView(container, app) {
   container.querySelector('#toggle-allow-dups')?.addEventListener('change', (e) => {
     g.allowDuplicates = Boolean(e.target.checked);
     app.saveAndRender();
-    app.showToast(g.allowDuplicates ? 'Duplicates enabled (60% sell-back or keep ×2+)' : 'No-Duplicates mode enabled');
+    app.showToast(g.allowDuplicates ? 'Duplicates enabled' : 'No-Duplicates mode');
   });
 
   container.querySelectorAll('[data-sell-dup]').forEach((btn) => {
@@ -590,9 +584,7 @@ function openPackPreviewModal(app, pack) {
               </div>
             ` : ''}
             <div style="font-size:10.5px; color:var(--text-muted); margin-top:5px;">
-              ${allowDuplicates
-                ? `Duplicates ON · Sell extras for +${getDuplicateSellValue(pack.coins)}🪙 (60%) or keep ×2+`
-                : `Tap any item below to preview it on ${escapeHtml(g.piggyName || 'Piggie')}!`}
+              Tap any item below to preview it on ${escapeHtml(g.piggyName || 'Piggie')}!
             </div>
           </div>
         </div>
@@ -699,7 +691,7 @@ function confirmOpenPackModal(app, pack) {
   const allowDuplicates = Boolean(g.allowDuplicates);
   const unlockedSet = new Set(g.unlockedItems);
   const remainingCount = pack.pool.filter((id) => !unlockedSet.has(id)).length;
-  const sellBack = getDuplicateSellValue(pack.coins);
+  const collectedCount = pack.pool.length - remainingCount;
 
   if (!allowDuplicates && remainingCount === 0) {
     app.showToast('You already collected everything in this pack!');
@@ -720,7 +712,7 @@ function confirmOpenPackModal(app, pack) {
         <div style="font-size:15px; font-weight:700;">Open ${escapeHtml(pack.name)}?</div>
         <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">
           ${allowDuplicates
-            ? `Duplicates ON · Sell duplicates for +${sellBack}🪙 (60%) or keep ×2+`
+            ? `${collectedCount}/${pack.pool.length} unlocked`
             : `${remainingCount} unowned item${remainingCount === 1 ? '' : 's'} remaining · Guaranteed no duplicates`}
         </div>
       </div>
@@ -793,7 +785,7 @@ function openMysteryPack(app, pack) {
   }
 
   const isDuplicate = unlockedSet.has(item.id);
-  const sellBackCoins = getDuplicateSellValue(pack.coins);
+  const sellBackCoins = getDuplicateSellValue(pack.coins, item.rarity);
 
   // Deduct & persist immediately so closing mid-animation never loses the pull
   g.coins -= pack.coins;
@@ -871,7 +863,7 @@ function openMysteryPack(app, pack) {
             <div style="font-size:16px; font-weight:800;">${item.icon} ${escapeHtml(item.name)}</div>
             <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
               ${isDuplicate
-                ? `You now own ×${newCount}! Keep it in your closet or sell the extra for 60% back.`
+                ? `You now own ×${newCount} in your closet.`
                 : `Unlocked in your ${SLOT_LABELS[item.slot] || item.slot} closet!`}
             </div>
           </div>

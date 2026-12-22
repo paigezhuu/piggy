@@ -410,8 +410,18 @@ export function rollPackItem(pack, unlockedSet, { allowDuplicates = false } = {}
   return candidates[candidates.length - 1];
 }
 
-export function getDuplicateSellValue(packCoins) {
-  return Math.max(1, Math.round((Number(packCoins) || 30) * 0.6));
+export const DUPLICATE_SELL_MULT = {
+  common: 0.45,
+  rare: 0.70,
+  epic: 1.20,
+  legendary: 2.20,
+  mythic: 4.50
+};
+
+export function getDuplicateSellValue(packCoins, rarity = 'common') {
+  const base = Number(packCoins) || 30;
+  const mult = DUPLICATE_SELL_MULT[rarity] ?? DUPLICATE_SELL_MULT.common;
+  return Math.max(1, Math.round(base * mult));
 }
 
 // ===========================================================================
