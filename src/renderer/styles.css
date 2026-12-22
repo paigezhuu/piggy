@@ -3304,3 +3304,36 @@ textarea, input[type="text"], input[type="search"] {
   background: rgba(250, 204, 21, 0.08);
   border: 1px solid rgba(250, 204, 21, 0.28);
 }
+
+/* ==========================================================================
+   In-App Update Banner
+   ========================================================================== */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.14), rgba(244, 114, 164, 0.14));
+  border-bottom: 1px solid rgba(251, 191, 36, 0.32);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.update-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}

@@ -19,6 +19,7 @@ const { SpotifyController } = require('./spotify');
 const { FocusBlocker } = require('./focusBlocker');
 const coinBalancer = require('./coinBalancer');
 const { FirebaseSyncService } = require('./firebaseSync');
+const { UpdateChecker } = require('./updater');
 
 const WINDOW_WIDTH = 428;
 const WINDOW_HEIGHT = 640;
@@ -28,6 +29,7 @@ let mainWindow = null;
 let spotify = null;
 let focusBlocker = null;
 let firebaseSync = null;
+let updateChecker = null;
 let isPinned = false;
 let isQuitting = false;
 let lastBlurTime = 0;
@@ -556,6 +558,16 @@ function setupIPC() {
     return await firebaseSync.fetchLeaderboard(opts || {});
   });
 
+  // App Update Checker IPC
+  ipcMain.handle('updater:get-state', () => {
+    return updateChecker ? updateChecker.getState() : { currentVersion: app.getVersion(), updateAvailable: false };
+  });
+
+  ipcMain.handle('updater:check-now', async () => {
+    if (!updateChecker) return { currentVersion: app.getVersion(), updateAvailable: false };
+    return await updateChecker.checkNow({ silent: false });
+  });
+
   ipcMain.on('planner:quit', () => {
     isQuitting = true;
     app.quit();
@@ -578,6 +590,16 @@ app.whenReady().then(() => {
     }
   });
   firebaseSync.init().catch(() => {});
+
+  updateChecker = new UpdateChecker({
+    currentVersion: app.getVersion(),
+    onStatusChanged: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:status', state);
+      }
+    }
+  });
+  updateChecker.start();
 
   setupIPC();
   createTray();
@@ -606,6 +628,7 @@ app.on('before-quit', () => {
   isQuitting = true;
   if (spotify) spotify.destroy();
   if (focusBlocker) focusBlocker.destroy();
+  if (updateChecker) updateChecker.stop();
 });
 
 app.on('will-quit', () => {

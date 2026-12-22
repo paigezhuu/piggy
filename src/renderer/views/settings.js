@@ -95,6 +95,11 @@ function renderSettingsMenu(container, app) {
       : `${acct} · ${cloudStatus.leaderboardOptIn !== false ? 'Ranks on' : 'Ranks off'}`;
   }
 
+  const uState = app.updateState || {};
+  const dataSub = uState.updateAvailable
+    ? `✨ Update v${uState.latestVersion} available · Backups`
+    : `v${uState.currentVersion || '1.0.0'} · Updates, export, import`;
+
   const menuItems = [
     { id: 'cloud', icon: '👤', color: '#38bdf8', title: 'Account & Cloud Sync', sub: cloudSub },
     { id: 'gcal', icon: '📅', color: '#4285f4', title: 'Google Calendar', sub: gcalSub },
@@ -102,7 +107,7 @@ function renderSettingsMenu(container, app) {
     { id: 'appearance', icon: '🎨', color: '#ec4899', title: 'Appearance', sub: `${themeLabel} theme · Custom accent` },
     { id: 'pomodoro', icon: '🍅', color: '#ef4444', title: 'Pomodoro & Focus', sub: pomoSub },
     { id: 'behavior', icon: '⌨️', color: '#10b981', title: 'Behavior & Shortcuts', sub: behaviorSub },
-    { id: 'data', icon: '💾', color: '#f59e0b', title: 'Data & App', sub: 'Export, import, reset backup' }
+    { id: 'data', icon: '💾', color: '#f59e0b', title: 'Data & App', sub: dataSub }
   ];
 
   container.innerHTML = `
@@ -974,7 +979,42 @@ function renderBehaviorSection(container, app) {
 
 function renderDataSection(container, app) {
   const { data } = app;
+  const u = app.updateState || {};
+  const checkedText = u.checking
+    ? 'Checking for updates…'
+    : u.error
+      ? `Check failed: ${u.error}`
+      : u.updateAvailable
+        ? `✨ Piggy v${u.latestVersion} is ready to download${u.sizeFormatted ? ` (${u.sizeFormatted})` : ''}!`
+        : u.checkedAt
+          ? `Up to date · Checked ${formatRelativeTime(u.checkedAt)}`
+          : 'Checks automatically when Piggy launches';
+
   container.innerHTML = `
+    <div class="section-label" style="margin-top:0;">App Updates</div>
+    <div class="settings-group" style="display:flex; flex-direction:column; gap:8px;">
+      <div class="settings-row">
+        <div style="min-width:0;">
+          <div class="settings-label">Piggy v${escapeHtml(u.currentVersion || '1.0.0')}</div>
+          <div class="settings-desc">${escapeHtml(checkedText)}</div>
+        </div>
+        <button id="btn-check-updates" class="btn btn-sm" ${u.checking ? 'disabled' : ''}>
+          ${u.checking ? 'Checking…' : '↻ Check'}
+        </button>
+      </div>
+      ${u.updateAvailable ? `
+        <div style="display:flex; gap:6px;">
+          <button id="btn-download-update" class="btn btn-gold btn-sm" style="flex:1.4;">
+            ⬇ Download v${escapeHtml(u.latestVersion)} (.dmg)
+          </button>
+          <button id="btn-update-page" class="btn btn-sm" style="flex:1;">
+            ↗ Release Page
+          </button>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="section-label">Local Backup</div>
     <div class="settings-group" style="display:flex; flex-direction:column; gap:8px;">
       <div class="settings-desc">
         All your tasks, notes, pig wardrobe, and budget transactions are saved locally on your Mac.
@@ -989,6 +1029,19 @@ function renderDataSection(container, app) {
       </div>
     </div>
   `;
+
+  container.querySelector('#btn-check-updates')?.addEventListener('click', () => {
+    app.checkForUpdatesManual();
+  });
+
+  container.querySelector('#btn-download-update')?.addEventListener('click', () => {
+    window.plannerAPI.openExternal(u.downloadUrl || u.pageUrl || 'https://piggy-planner-cmtwl.web.app');
+    app.showToast(`Downloading Piggy v${u.latestVersion}…`);
+  });
+
+  container.querySelector('#btn-update-page')?.addEventListener('click', () => {
+    window.plannerAPI.openExternal(u.pageUrl || 'https://piggy-planner-cmtwl.web.app');
+  });
 
   container.querySelector('#btn-export').addEventListener('click', async () => {
     const res = await window.plannerAPI.exportData(data);

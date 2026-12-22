@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('plannerAPI', {
     onStatus: (cb) => ipcRenderer.on('cloud:status', (_e, status) => cb(status))
   },
 
+  updater: {
+    getState: () => ipcRenderer.invoke('updater:get-state'),
+    checkNow: () => ipcRenderer.invoke('updater:check-now'),
+    onStatus: (cb) => ipcRenderer.on('updater:status', (_e, state) => cb(state))
+  },
+
   gcal: {
     getStatus: () => ipcRenderer.invoke('gcal:status'),
     saveCredentials: (creds) => ipcRenderer.invoke('gcal:save-credentials', creds),

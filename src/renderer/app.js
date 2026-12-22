@@ -109,6 +109,20 @@ class TopPlannerApp {
       }
     };
 
+    this.updateState = {
+      currentVersion: '1.0.0',
+      latestVersion: '1.0.0',
+      updateAvailable: false,
+      downloadUrl: 'https://piggy-planner-cmtwl.web.app',
+      pageUrl: 'https://piggy-planner-cmtwl.web.app',
+      releaseNotesUrl: '',
+      sizeFormatted: '',
+      checkedAt: 0,
+      checking: false,
+      error: null
+    };
+    this.dismissedUpdateVersion = null;
+
     this.spotifyState = {
       running: false,
       isPlaying: false,
@@ -150,6 +164,10 @@ class TopPlannerApp {
       btnSettings: document.getElementById('btn-settings'),
       tabBtns: document.querySelectorAll('.tab-btn'),
       tabTasksBadge: document.getElementById('tab-tasks-badge'),
+      updateBanner: document.getElementById('update-banner'),
+      updateBannerLabel: document.getElementById('update-banner-label'),
+      btnUpdateDownload: document.getElementById('btn-update-download'),
+      btnUpdateDismiss: document.getElementById('btn-update-dismiss'),
       viewContainer: document.getElementById('view-container'),
       spotifyDrawer: document.getElementById('spotify-drawer'),
       spotifyDrawerBody: document.getElementById('spotify-drawer-body'),
@@ -182,6 +200,9 @@ class TopPlannerApp {
     this.aiBalancerStatus = await window.plannerAPI.rewards.getAIStatus();
     if (window.plannerAPI.cloud) {
       this.cloud.status = await window.plannerAPI.cloud.getStatus();
+    }
+    if (window.plannerAPI.updater) {
+      this.updateState = await window.plannerAPI.updater.getState();
     }
 
     this.timer.totalSeconds = this.getModeDurationSeconds('focus');
@@ -284,6 +305,17 @@ class TopPlannerApp {
     // Header coin pill -> toggle Piggy Bank & Reward Store
     this.els.headerCoinPill.addEventListener('click', () => {
       this.openPiggyStore();
+    });
+
+    // Update banner buttons
+    this.els.btnUpdateDownload?.addEventListener('click', () => {
+      const url = this.updateState?.downloadUrl || this.updateState?.pageUrl || 'https://piggy-planner-cmtwl.web.app';
+      window.plannerAPI.openExternal(url);
+      this.showToast(`Downloading Piggy v${this.updateState?.latestVersion || ''}…`);
+    });
+    this.els.btnUpdateDismiss?.addEventListener('click', () => {
+      this.dismissedUpdateVersion = this.updateState?.latestVersion || null;
+      this.updateBannerUI();
     });
 
     // Modal closing
@@ -402,6 +434,16 @@ class TopPlannerApp {
         }
       });
     }
+
+    if (window.plannerAPI.updater?.onStatus) {
+      window.plannerAPI.updater.onStatus((state) => {
+        this.updateState = state;
+        this.updateBannerUI();
+        if (this.ui.showingSettings && (!this.ui.settingsSection || this.ui.settingsSection === 'data')) {
+          this.render();
+        }
+      });
+    }
   }
 
   getEffectiveTheme() {
@@ -447,6 +489,41 @@ class TopPlannerApp {
   toggleSpotifyDrawer() {
     this.ui.spotifyDrawerOpen = !this.ui.spotifyDrawerOpen;
     this.updateSpotifyUI();
+    this.updateBannerUI();
+  }
+
+  updateBannerUI() {
+    const banner = this.els.updateBanner;
+    if (!banner) return;
+    const u = this.updateState || {};
+    const show = Boolean(
+      u.updateAvailable &&
+      u.latestVersion &&
+      this.dismissedUpdateVersion !== u.latestVersion
+    );
+    banner.classList.toggle('hidden', !show);
+    if (show && this.els.updateBannerLabel) {
+      const sizeStr = u.sizeFormatted ? ` (${u.sizeFormatted})` : '';
+      this.els.updateBannerLabel.textContent = `Piggy v${u.latestVersion} is out!${sizeStr}`;
+    }
+  }
+
+  async checkForUpdatesManual() {
+    if (!window.plannerAPI.updater) return;
+    this.updateState = { ...this.updateState, checking: true, error: null };
+    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    const state = await window.plannerAPI.updater.checkNow();
+    this.updateState = state;
+    this.dismissedUpdateVersion = null;
+    this.updateBannerUI();
+    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    if (state.error) {
+      this.showToast(`Update check failed: ${state.error}`);
+    } else if (state.updateAvailable) {
+      this.showToast(`✨ Piggy v${state.latestVersion} is available!`);
+    } else {
+      this.showToast(`✓ You’re on the latest version (v${state.currentVersion})`);
+    }
   }
 
   formatTrackTime(secs) {
@@ -682,6 +759,41 @@ class TopPlannerApp {
     }
 
     this.updateSpotifyUI();
+    this.updateBannerUI();
+  }
+
+  updateBannerUI() {
+    const banner = this.els.updateBanner;
+    if (!banner) return;
+    const u = this.updateState || {};
+    const show = Boolean(
+      u.updateAvailable &&
+      u.latestVersion &&
+      this.dismissedUpdateVersion !== u.latestVersion
+    );
+    banner.classList.toggle('hidden', !show);
+    if (show && this.els.updateBannerLabel) {
+      const sizeStr = u.sizeFormatted ? ` (${u.sizeFormatted})` : '';
+      this.els.updateBannerLabel.textContent = `Piggy v${u.latestVersion} is out!${sizeStr}`;
+    }
+  }
+
+  async checkForUpdatesManual() {
+    if (!window.plannerAPI.updater) return;
+    this.updateState = { ...this.updateState, checking: true, error: null };
+    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    const state = await window.plannerAPI.updater.checkNow();
+    this.updateState = state;
+    this.dismissedUpdateVersion = null;
+    this.updateBannerUI();
+    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    if (state.error) {
+      this.showToast(`Update check failed: ${state.error}`);
+    } else if (state.updateAvailable) {
+      this.showToast(`✨ Piggy v${state.latestVersion} is available!`);
+    } else {
+      this.showToast(`✓ You’re on the latest version (v${state.currentVersion})`);
+    }
   }
 
   saveOnly() {
