@@ -1,8 +1,7 @@
 /**
  * Pig Character Renderer, 106 Unique Collectibles, 5 Rarity Tiers (incl. Mythic),
  * 5 Standard Mystery Packs + Limited Seasonal Christmas Pack (ends Jan 1, 2027).
- * Every pack has 100% unique items (zero overlap between packs) and a full 5-tier mix.
- */
+*/
 
 export const RARITY_META = {
   common: { label: 'Common', color: '#94a3b8', weight: 73.0 },
@@ -146,7 +145,7 @@ export const PIG_COLORS = {
   },
   color_gingerbread: {
     id: 'color_gingerbread', slot: 'color', name: 'Gingerbread Pig', icon: '🍪', rarity: 'epic',
-    light: '#e6b88a', mid: '#b97a45', dark: '#7c4a21', snout: '#d99b66', leg: '#a16230', legBack: '#6b3e1a', outline: '#522e12',
+    light: '#e6b88a', mid: '#d09768ff', dark: '#945c2eff', snout: '#d99b66', leg: '#a16230', legBack: '#6b3e1a', outline: '#522e12',
     seasonal: 'christmas'
   },
   color_frost: {

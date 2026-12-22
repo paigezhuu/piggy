@@ -191,6 +191,7 @@ Guidelines:
 }
 
 module.exports = {
+  loadAIConfig,
   saveAIConfig,
   getAIConfigStatus,
   smartLocalBalance,

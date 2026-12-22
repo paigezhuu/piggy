@@ -31,11 +31,20 @@ const { firebaseConfig, FIRESTORE_DATABASE_ID } = require('./firebaseConfig');
 
 const PIGGY_LEVELS = [
   { level: 1, title: 'Baby Piglet', min: 0, max: 100 },
-  { level: 2, title: 'Happy Oinker', min: 100, max: 300 },
-  { level: 3, title: 'Cozy Snout', min: 300, max: 700 },
-  { level: 4, title: 'Star Piggy', min: 700, max: 1500 },
-  { level: 5, title: 'Golden Hog', min: 1500, max: 3000 },
-  { level: 6, title: 'Legendary Pig', min: 3000, max: 6000 }
+  { level: 2, title: 'Happy Oinker', min: 100, max: 250 },
+  { level: 3, title: 'Cozy Snout', min: 250, max: 500 },
+  { level: 4, title: 'Sunny Trotter', min: 500, max: 900 },
+  { level: 5, title: 'Star Piggy', min: 900, max: 1500 },
+  { level: 6, title: 'Rosy Banker', min: 1500, max: 2400 },
+  { level: 7, title: 'Golden Hog', min: 2400, max: 3600 },
+  { level: 8, title: 'Velvet Boar', min: 3600, max: 5200 },
+  { level: 9, title: 'Royal Truffle', min: 5200, max: 7500 },
+  { level: 10, title: 'Crystal Snout', min: 7500, max: 10500 },
+  { level: 11, title: 'Diamond Piggy', min: 10500, max: 14500 },
+  { level: 12, title: 'Celestial Hog', min: 14500, max: 20000 },
+  { level: 13, title: 'Astral Monarch', min: 20000, max: 28000 },
+  { level: 14, title: 'Mythic Legend', min: 28000, max: 40000 },
+  { level: 15, title: 'Eternal Piggy', min: 40000, max: 60000 }
 ];
 
 function getLevelInfo(coinNetWorth = 0) {

@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld('plannerAPI', {
     balanceItem: (payload) => ipcRenderer.invoke('rewards:balance-item', payload)
   },
 
+  tasks: {
+    evaluate: (payload) => ipcRenderer.invoke('tasks:evaluate', payload)
+  },
+
   cloud: {
     getStatus: () => ipcRenderer.invoke('cloud:get-status'),
     signInAnonymous: (plannerData) => ipcRenderer.invoke('cloud:sign-in-anon', plannerData),

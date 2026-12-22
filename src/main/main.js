@@ -20,6 +20,7 @@ const { FocusBlocker } = require('./focusBlocker');
 const coinBalancer = require('./coinBalancer');
 const { FirebaseSyncService } = require('./firebaseSync');
 const { UpdateChecker } = require('./updater');
+const { TaskValuator } = require('./taskValuator');
 
 const WINDOW_WIDTH = 428;
 const WINDOW_HEIGHT = 640;
@@ -30,6 +31,7 @@ let spotify = null;
 let focusBlocker = null;
 let firebaseSync = null;
 let updateChecker = null;
+let taskValuator = null;
 let isPinned = false;
 let isQuitting = false;
 let lastBlurTime = 0;
@@ -491,6 +493,11 @@ function setupIPC() {
     return await coinBalancer.balanceRewardItem(payload || {});
   });
 
+  ipcMain.handle('tasks:evaluate', async (_event, payload) => {
+    if (!taskValuator) return { difficulty: 'medium', baseCoins: 20, minMinutes: 10, reason: 'Standard task', source: 'local-ai' };
+    return await taskValuator.evaluateTask(payload || {});
+  });
+
   // Firebase Cloud Sync & Global Leaderboards IPC
   ipcMain.handle('cloud:get-status', async () => {
     if (!firebaseSync) return { configured: false, signedIn: false };
@@ -590,6 +597,7 @@ app.whenReady().then(() => {
     }
   });
   firebaseSync.init().catch(() => {});
+  taskValuator = new TaskValuator({ firebaseApp: firebaseSync.firebaseApp });
 
   updateChecker = new UpdateChecker({
     currentVersion: app.getVersion(),

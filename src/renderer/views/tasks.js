@@ -5,7 +5,13 @@ import {
   uid,
   escapeHtml
 } from '../utils/dates.js';
-import { calculateTaskCoins, getTaskDifficulty, getPiggyLevelInfo, DIFFICULTY_META } from '../utils/coins.js';
+import {
+  calculateTaskCoins,
+  getTaskDifficulty,
+  getPiggyLevelInfo,
+  DIFFICULTY_META,
+  DAILY_TASK_COIN_HARD_CAP
+} from '../utils/coins.js';
 import { renderPigSVG, COSTUME_PACKS, isPackAvailable } from '../utils/pigCostumes.js';
 
 const PRIORITY_COLORS = {
@@ -124,12 +130,9 @@ export function renderTasksView(container, app) {
           <option value="low">🔵 Low</option>
         </select>
 
-        <select id="quick-task-difficulty" class="mini-select" title="Task Difficulty (affects Piggy Bank coins)">
-          <option value="easy">🌱 Easy (10🪙)</option>
-          <option value="medium" selected>⚡ Med (20🪙)</option>
-          <option value="hard">🔥 Hard (35🪙)</option>
-          <option value="epic">👑 Epic (55🪙)</option>
-        </select>
+        <span class="mini-select ai-auto-pill" title="AI automatically scores each task’s coin value based on real effort">
+          ✨ Auto 🪙
+        </span>
 
         <button
           type="button"
@@ -194,6 +197,19 @@ export function renderTasksView(container, app) {
 
     <!-- Task List -->
     <div class="task-list">
+      ${(() => {
+        const earnedTaskToday = app.getTodayTaskCoinsEarned ? app.getTodayTaskCoinsEarned() : 0;
+        if (earnedTaskToday < 150) return '';
+        const atCap = earnedTaskToday >= DAILY_TASK_COIN_HARD_CAP;
+        return `
+          <div class="daily-cap-banner ${atCap ? 'capped' : ''}">
+            ${atCap
+              ? `Daily task coin cap (${DAILY_TASK_COIN_HARD_CAP}🪙) reached · Run Focus Timer 🎯 to keep earning!`
+              : `Daily task coins: ${earnedTaskToday}/${DAILY_TASK_COIN_HARD_CAP}🪙 (reduced rate · Focus Timer 🎯 stays 100%)`}
+          </div>
+        `;
+      })()}
+
       ${filtered.length === 0 ? `
         <div class="empty-state">
           <div class="empty-state-icon">${ui.taskFilter === 'done' ? '✨' : '🎉'}</div>
@@ -203,9 +219,17 @@ export function renderTasksView(container, app) {
         const proj = projectsById[task.projectId];
         const overdue = !task.completed && isOverdue(task.dueDate);
         const expanded = ui.expandedTaskId === task.id;
-        const coinCalc = calculateTaskCoins(task);
-        const diffMeta = DIFFICULTY_META[coinCalc.difficulty];
-        const displayCoins = task.completed && task.earnedCoins > 0 ? task.earnedCoins : coinCalc.coins;
+        const earnedTaskToday = app.getTodayTaskCoinsEarned ? app.getTodayTaskCoinsEarned() : 0;
+        const coinCalc = calculateTaskCoins(task, { earnedTaskCoinsToday: earnedTaskToday });
+        const diffMeta = DIFFICULTY_META[coinCalc.difficulty] || DIFFICULTY_META.medium;
+        const displayCoins = task.completed
+          ? (Number(task.earnedCoins) || 0)
+          : coinCalc.fullCoins;
+        const coinTagHtml = task.aiEvaluating
+          ? `<span class="meta-tag coin-tag ai-scoring">✨ Scoring…</span>`
+          : coinCalc.difficulty === 'spam' || coinCalc.base === 0
+            ? `<span class="meta-tag coin-tag flagged" title="${escapeHtml(coinCalc.breakdown)}">🚫 0🪙</span>`
+            : `<span class="meta-tag coin-tag ${!task.completed && coinCalc.isWarmingUp ? 'warming' : ''}" title="${escapeHtml(coinCalc.breakdown)}">${diffMeta.icon} +${displayCoins}🪙${!task.completed && coinCalc.isWarmingUp ? ' ⏳' : ''}</span>`;
         return `
           <div class="task-card ${task.completed ? 'completed' : ''}" style="--priority-color: ${PRIORITY_COLORS[task.priority] || '#6366f1'}" data-task-id="${escapeHtml(task.id)}">
             <div class="task-main">
@@ -227,7 +251,7 @@ export function renderTasksView(container, app) {
                       ${overdue ? '⚠ ' : ''}${escapeHtml(formatFriendlyDate(task.dueDate))}
                     </span>
                   ` : `
-                    <span class="meta-tag" title="No due date (-30% coin rate)">
+                    <span class="meta-tag" title="No due date (-25% coin rate)">
                       ∞ No due date
                     </span>
                   `}
@@ -236,9 +260,7 @@ export function renderTasksView(container, app) {
                       🔔 ${escapeHtml(task.reminderTime)}
                     </span>
                   ` : ''}
-                  <span class="meta-tag coin-tag" title="${escapeHtml(coinCalc.breakdown)}">
-                    ${diffMeta.icon} +${displayCoins}🪙
-                  </span>
+                  ${coinTagHtml}
                 </div>
                 ${expanded && task.notes ? `
                   <div class="task-notes-preview">${escapeHtml(task.notes)}</div>
@@ -290,16 +312,19 @@ export function renderTasksView(container, app) {
 
     const projectId = container.querySelector('#quick-task-project').value;
     const priority = container.querySelector('#quick-task-priority').value;
-    const difficulty = container.querySelector('#quick-task-difficulty').value;
     const dueDate = ui.quickNoDue ? '' : container.querySelector('#quick-task-due').value;
     const reminderTime = ui.quickNoDue ? '' : container.querySelector('#quick-task-reminder').value;
 
-    data.tasks.unshift({
+    const newTask = {
       id: uid('task'),
       title,
       notes: '',
       priority,
-      difficulty,
+      difficulty: 'medium',
+      aiBaseCoins: null,
+      aiReason: '',
+      aiEvaluating: true,
+      focusedSeconds: 0,
       projectId,
       dueDate,
       reminderTime,
@@ -307,10 +332,12 @@ export function renderTasksView(container, app) {
       completed: false,
       earnedCoins: 0,
       createdAt: Date.now()
-    });
+    };
 
+    data.tasks.unshift(newTask);
     app.saveAndRender();
-    app.showToast('Task added');
+    app.evaluateTaskWithAI(newTask);
+    app.showToast('Task added · AI scoring coins…');
     const nextInput = container.querySelector('#quick-task-input');
     if (nextInput) nextInput.focus();
   });
@@ -376,6 +403,8 @@ export function renderTasksView(container, app) {
 export function openTaskEditModal(task, app) {
   const { data } = app;
   const currentDiff = getTaskDifficulty(task);
+  const diffMeta = DIFFICULTY_META[currentDiff] || DIFFICULTY_META.medium;
+  const coinCalc = calculateTaskCoins(task);
   const html = `
     <form id="edit-task-form" style="display:flex; flex-direction:column; gap:10px;">
       <div class="form-field">
@@ -386,6 +415,20 @@ export function openTaskEditModal(task, app) {
       <div class="form-field">
         <label>Notes / Details</label>
         <textarea id="et-notes" class="textarea" placeholder="Add details, links, or checklist items…">${escapeHtml(task.notes || '')}</textarea>
+      </div>
+
+      <div class="ai-valuation-box">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:11px; font-weight:700; color:var(--text-primary);">
+            ✨ AI Coin Valuation
+          </span>
+          <span style="font-family:var(--font-mono); font-size:11.5px; font-weight:800; color:#fbbf24;">
+            ${diffMeta.icon} ${diffMeta.label} · ${coinCalc.base}🪙 base
+          </span>
+        </div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">
+          ${escapeHtml(task.aiReason || 'Auto-scored from title & notes. Re-scores if edited before completion.')}
+        </div>
       </div>
 
       <div class="form-grid-2">
@@ -401,18 +444,6 @@ export function openTaskEditModal(task, app) {
         </div>
 
         <div class="form-field">
-          <label>Difficulty (Coins)</label>
-          <select id="et-difficulty" class="select">
-            <option value="easy" ${currentDiff === 'easy' ? 'selected' : ''}>🌱 Easy (10🪙 base)</option>
-            <option value="medium" ${currentDiff === 'medium' ? 'selected' : ''}>⚡ Medium (20🪙 base)</option>
-            <option value="hard" ${currentDiff === 'hard' ? 'selected' : ''}>🔥 Hard (35🪙 base)</option>
-            <option value="epic" ${currentDiff === 'epic' ? 'selected' : ''}>👑 Epic (55🪙 base)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-grid-2">
-        <div class="form-field">
           <label>Priority</label>
           <select id="et-priority" class="select">
             <option value="high" ${task.priority === 'high' ? 'selected' : ''}>🔴 High</option>
@@ -420,7 +451,9 @@ export function openTaskEditModal(task, app) {
             <option value="low" ${task.priority === 'low' ? 'selected' : ''}>🔵 Low</option>
           </select>
         </div>
+      </div>
 
+      <div class="form-grid-2">
         <div class="form-field">
           <div style="display:flex; align-items:center; justify-content:space-between;">
             <label>Due Date</label>
@@ -428,11 +461,11 @@ export function openTaskEditModal(task, app) {
           </div>
           <input id="et-due" class="input" type="date" value="${escapeHtml(task.dueDate || '')}" />
         </div>
-      </div>
 
-      <div class="form-field">
-        <label>Reminder Time</label>
-        <input id="et-reminder" class="input" type="time" value="${escapeHtml(task.reminderTime || '')}" />
+        <div class="form-field">
+          <label>Reminder Time</label>
+          <input id="et-reminder" class="input" type="time" value="${escapeHtml(task.reminderTime || '')}" />
+        </div>
       </div>
 
       <div class="modal-footer">
@@ -465,11 +498,12 @@ export function openTaskEditModal(task, app) {
       const newTitle = body.querySelector('#et-title').value.trim();
       if (!newTitle) return;
 
+      const newNotes = body.querySelector('#et-notes').value;
+      const contentChanged = newTitle !== task.title || newNotes !== (task.notes || '');
       const oldReminder = `${task.dueDate}|${task.reminderTime}`;
       task.title = newTitle;
-      task.notes = body.querySelector('#et-notes').value;
+      task.notes = newNotes;
       task.projectId = body.querySelector('#et-project').value;
-      task.difficulty = body.querySelector('#et-difficulty').value;
       task.priority = body.querySelector('#et-priority').value;
       task.dueDate = body.querySelector('#et-due').value;
       task.reminderTime = body.querySelector('#et-reminder').value;
@@ -479,6 +513,9 @@ export function openTaskEditModal(task, app) {
 
       app.closeModal();
       app.saveAndRender();
+      if (contentChanged && !task.completed) {
+        app.evaluateTaskWithAI(task);
+      }
       app.showToast('Task updated');
     });
   });

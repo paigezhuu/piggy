@@ -113,6 +113,7 @@ function createDefaultData() {
       streakDays: 0,
       lastActiveDate: '',
       dailyEarnedByDate: {},
+      dailyTaskCoinsByDate: {},
       unlockedItems: ['color_pink'],
       itemCounts: { color_pink: 1 },
       duplicateSellPrices: {},
@@ -218,6 +219,7 @@ function mergeWithDefaults(parsed) {
       ...defaults.gamification,
       ...(parsed.gamification || {}),
       dailyEarnedByDate: (parsed.gamification && parsed.gamification.dailyEarnedByDate) || {},
+      dailyTaskCoinsByDate: (parsed.gamification && parsed.gamification.dailyTaskCoinsByDate) || {},
       unlockedItems: Array.isArray(parsed.gamification && parsed.gamification.unlockedItems)
         ? parsed.gamification.unlockedItems
         : defaults.gamification.unlockedItems,

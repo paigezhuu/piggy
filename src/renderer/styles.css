@@ -3540,3 +3540,56 @@ textarea, input[type="text"], input[type="search"] {
   border-radius: 999px;
   transition: width 0.25s ease;
 }
+
+/* ==========================================================================
+   AI Task Valuation & Anti-Cheese Badges
+   ========================================================================== */
+.ai-auto-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.08);
+  font-weight: 700;
+}
+
+.coin-tag.ai-scoring {
+  opacity: 0.78;
+}
+
+.coin-tag.flagged {
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+
+.coin-tag.warming {
+  opacity: 0.88;
+}
+
+.ai-valuation-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.daily-cap-banner {
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  text-align: center;
+}
+
+.daily-cap-banner.capped {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.3);
+}
