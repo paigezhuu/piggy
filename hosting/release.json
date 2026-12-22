@@ -1,15 +1,15 @@
 {
   "appName": "Piggy",
-  "version": "1.3.0",
-  "tag": "v1.3.0",
+  "version": "1.4.0",
+  "tag": "v1.4.0",
   "platform": "macOS (Apple Silicon · M1/M2/M3/M4)",
   "arch": "arm64",
   "minMacOS": "macOS 12+",
-  "fileName": "Piggy-1.3.0-mac-arm64.dmg",
-  "downloadUrl": "https://github.com/paigezhuu/piggy/releases/download/v1.3.0/Piggy-1.3.0-mac-arm64.dmg",
-  "releaseNotesUrl": "https://github.com/paigezhuu/piggy/releases/tag/v1.3.0",
-  "sizeBytes": 133934454,
+  "fileName": "Piggy-1.4.0-mac-arm64.dmg",
+  "downloadUrl": "https://github.com/paigezhuu/piggy/releases/download/v1.4.0/Piggy-1.4.0-mac-arm64.dmg",
+  "releaseNotesUrl": "https://github.com/paigezhuu/piggy/releases/tag/v1.4.0",
+  "sizeBytes": 133947143,
   "sizeFormatted": "127.7 MB",
-  "sha256": "ba690f50ebafb877d7d93999ca82c6e6564b2da99fd4bdd6f77339160819cf7a",
-  "builtAt": "2026-12-22T16:49:51.638Z"
+  "sha256": "7a24bb0805632db8d86f331544eaf09566a86ad4c985bdbc04d3681ef5bdeb87",
+  "builtAt": "2026-12-22T16:57:53.727Z"
 }

@@ -1,7 +1,7 @@
 /**
- * Pig Character Renderer, 65 Customizations, 5 Rarity Tiers (incl. Mythic),
- * 5 Standard Mystery Packs (incl. Sweet Milk Café) + Limited Seasonal Christmas Pack (ends Jan 1, 2027).
- * Every pack contains a full 5-tier mix (Common → Mythic) with pack-specific tier probability curves.
+ * Pig Character Renderer, 106 Unique Collectibles, 5 Rarity Tiers (incl. Mythic),
+ * 5 Standard Mystery Packs + Limited Seasonal Christmas Pack (ends Jan 1, 2027).
+ * Every pack has 100% unique items (zero overlap between packs) and a full 5-tier mix.
  */
 
 export const RARITY_META = {
@@ -27,6 +27,22 @@ export const PIG_COLORS = {
     id: 'color_vanilla_milk', slot: 'color', name: 'Vanilla Bean Milk', icon: '🥛', rarity: 'common',
     light: '#fffdf7', mid: '#f3e3c6', dark: '#c7a070', snout: '#fbf0dc', leg: '#dfbc8e', legBack: '#b08654', outline: '#78552d'
   },
+  color_oat_milk: {
+    id: 'color_oat_milk', slot: 'color', name: 'Oat Milk Latte', icon: '🌾', rarity: 'common',
+    light: '#faf5eb', mid: '#e2cfb6', dark: '#a68966', snout: '#efe2ce', leg: '#c7ae8e', legBack: '#8f7454', outline: '#5c462f'
+  },
+  color_denim: {
+    id: 'color_denim', slot: 'color', name: 'Washed Denim', icon: '👖', rarity: 'common',
+    light: '#dbeafe', mid: '#60a5fa', dark: '#1e40af', snout: '#bfdbfe', leg: '#3b82f6', legBack: '#1d4ed8', outline: '#1e3a8a'
+  },
+  color_moss: {
+    id: 'color_moss', slot: 'color', name: 'Forest Mint', icon: '🌿', rarity: 'common',
+    light: '#dcfce7', mid: '#6ee7b7', dark: '#047857', snout: '#a7f3d0', leg: '#34d399', legBack: '#059669', outline: '#065f46'
+  },
+  color_moonstone: {
+    id: 'color_moonstone', slot: 'color', name: 'Moonstone Glow', icon: '🌕', rarity: 'common',
+    light: '#f8fafc', mid: '#cbd5e1', dark: '#64748b', snout: '#e2e8f0', leg: '#94a3b8', legBack: '#475569', outline: '#334155'
+  },
   color_banana_milk: {
     id: 'color_banana_milk', slot: 'color', name: 'Banana Milk', icon: '🍌', rarity: 'rare',
     light: '#fefce8', mid: '#fde047', dark: '#eab308', snout: '#fef08a', leg: '#facc15', legBack: '#ca8a04', outline: '#854d0e'
@@ -38,6 +54,14 @@ export const PIG_COLORS = {
   color_matcha: {
     id: 'color_matcha', slot: 'color', name: 'Matcha Milk', icon: '🍵', rarity: 'rare',
     light: '#ecfccb', mid: '#86efac', dark: '#22c55e', snout: '#bbf7d0', leg: '#4ade80', legBack: '#16a34a', outline: '#15803d'
+  },
+  color_rose_quartz: {
+    id: 'color_rose_quartz', slot: 'color', name: 'Rose Quartz', icon: '🪷', rarity: 'rare',
+    light: '#fff0f6', mid: '#f5b0cb', dark: '#c95683', snout: '#fbd3e4', leg: '#e586ac', legBack: '#a83c67', outline: '#7a2548'
+  },
+  color_comet: {
+    id: 'color_comet', slot: 'color', name: 'Comet Cyan', icon: '☄️', rarity: 'rare',
+    light: '#ecfeff', mid: '#22d3ee', dark: '#0e7490', snout: '#a5f3fc', leg: '#06b6d4', legBack: '#155e75', outline: '#164e63'
   },
   color_strawberry: {
     id: 'color_strawberry', slot: 'color', name: 'Strawberry Milk', icon: '🍓', rarity: 'epic',
@@ -63,6 +87,16 @@ export const PIG_COLORS = {
     id: 'color_lavender', slot: 'color', name: 'Lavender Dream', icon: '💜', rarity: 'epic',
     light: '#f3e8ff', mid: '#c084fc', dark: '#9333ea', snout: '#e9d5ff', leg: '#a855f7', legBack: '#7e22ce', outline: '#6b21a8'
   },
+  color_nebula_rose: {
+    id: 'color_nebula_rose', slot: 'color', name: 'Supernova Rose', icon: '🌠', rarity: 'epic',
+    light: '#fbcfe8', mid: '#d946ef', dark: '#4c1d95', snout: '#f0abfc', leg: '#a21caf', legBack: '#581c87', outline: '#3b0764',
+    sparkleSkin: true
+  },
+  color_buttercream: {
+    id: 'color_buttercream', slot: 'color', name: 'Honey Butter', icon: '🍯', rarity: 'legendary',
+    light: '#fffbeb', mid: '#fcd34d', dark: '#d97706', snout: '#fef3c7', leg: '#f59e0b', legBack: '#b45309', outline: '#78350f',
+    sparkleSkin: true
+  },
   color_sakura_milk: {
     id: 'color_sakura_milk', slot: 'color', name: 'Sakura Milk', icon: '🌸', rarity: 'legendary',
     light: '#fff1f5', mid: '#f9a8d4', dark: '#db2777', snout: '#fbcfe8', leg: '#f472b6', legBack: '#be185d', outline: '#831843',
@@ -76,6 +110,12 @@ export const PIG_COLORS = {
   color_gold: {
     id: 'color_gold', slot: 'color', name: 'Golden Pig', icon: '🪙', rarity: 'legendary',
     light: '#fef08a', mid: '#facc15', dark: '#ca8a04', snout: '#fde047', leg: '#eab308', legBack: '#a16207', outline: '#854d0e'
+  },
+  color_plushie: {
+    id: 'color_plushie', slot: 'color', name: 'Velvet Plushie', icon: '🧸', rarity: 'mythic',
+    light: '#fff1f2', mid: '#f9a8d4', dark: '#9d174d', snout: '#ffe4e6', leg: '#f472b6', legBack: '#be185d', outline: '#831843',
+    sparkleSkin: true,
+    plushStitch: true
   },
   color_strawberry_shortcake: {
     id: 'color_strawberry_shortcake', slot: 'color', name: 'Strawberry Shortcake', icon: '🍰', rarity: 'mythic',
@@ -126,10 +166,17 @@ export const COSTUME_ITEMS = [
   { id: 'hat_cap', slot: 'hat', name: 'Chill Cap', icon: '🧢', rarity: 'common' },
   { id: 'hat_beanie', slot: 'hat', name: 'Cozy Beanie', icon: '🧶', rarity: 'common' },
   { id: 'hat_sprout', slot: 'hat', name: 'Tiny Sprout', icon: '🌱', rarity: 'common' },
+  { id: 'hat_cherry', slot: 'hat', name: 'Twin Cherries', icon: '🍒', rarity: 'common' },
+  { id: 'hat_bandana', slot: 'hat', name: 'Street Bandana', icon: '🎸', rarity: 'common' },
+  { id: 'hat_mushroom', slot: 'hat', name: 'Toadstool Cap', icon: '🍄', rarity: 'common' },
+  { id: 'hat_antenna', slot: 'hat', name: 'Alien Antennae', icon: '👽', rarity: 'common' },
+  { id: 'hat_sleepcap', slot: 'hat', name: 'Sleepy Nightcap', icon: '🌙', rarity: 'rare' },
   { id: 'hat_beret', slot: 'hat', name: 'Strawberry Beret', icon: '🍓', rarity: 'rare' },
   { id: 'hat_strawberry_cap', slot: 'hat', name: 'Berry Leaf Cap', icon: '🌿', rarity: 'rare' },
   { id: 'hat_headphones', slot: 'hat', name: 'Studio Headphones', icon: '🎧', rarity: 'rare' },
   { id: 'hat_bucket', slot: 'hat', name: 'Denim Bucket', icon: '🪣', rarity: 'rare' },
+  { id: 'hat_flower_crown', slot: 'hat', name: 'Daisy Flower Crown', icon: '🌼', rarity: 'rare' },
+  { id: 'hat_astro', slot: 'hat', name: 'Astronaut Helmet', icon: '👩‍🚀', rarity: 'rare' },
   { id: 'hat_whipped_cream', slot: 'hat', name: 'Whipped Cream Swirl', icon: '🍦', rarity: 'epic' },
   { id: 'hat_frog', slot: 'hat', name: 'Frog Bucket Hat', icon: '🐸', rarity: 'epic' },
   { id: 'hat_cat', slot: 'hat', name: 'Cat Ears', icon: '🐱', rarity: 'epic' },
@@ -152,9 +199,14 @@ export const COSTUME_ITEMS = [
   { id: 'face_specs', slot: 'face', name: 'Round Specs', icon: '👓', rarity: 'common' },
   { id: 'face_blush', slot: 'face', name: 'Star Sticker', icon: '⭐', rarity: 'common' },
   { id: 'face_bandaid', slot: 'face', name: 'Cute Bandage', icon: '🩹', rarity: 'common' },
+  { id: 'face_sprinkles', slot: 'face', name: 'Sugar Sprinkles', icon: '🍬', rarity: 'common' },
+  { id: 'face_freckles', slot: 'face', name: 'Fairy Dust Cheek', icon: '✨', rarity: 'common' },
+  { id: 'face_crescent', slot: 'face', name: 'Moon Cheek Mark', icon: '🌙', rarity: 'common' },
+  { id: 'face_sleepmask', slot: 'face', name: 'Plush Sleep Mask', icon: '😴', rarity: 'rare' },
   { id: 'face_shades', slot: 'face', name: 'Cool Shades', icon: '🕶️', rarity: 'rare' },
   { id: 'face_monocle', slot: 'face', name: 'Gold Monocle', icon: '🧐', rarity: 'rare' },
   { id: 'face_hearts', slot: 'face', name: 'Heart Glasses', icon: '🩷', rarity: 'epic' },
+  { id: 'face_eclipse', slot: 'face', name: 'Eclipse Shades', icon: '🕶️', rarity: 'epic' },
   { id: 'face_visor', slot: 'face', name: 'Cyber Visor', icon: '🤖', rarity: 'legendary' },
   { id: 'face_star_eyes', slot: 'face', name: 'Starlight Eyes', icon: '🤩', rarity: 'mythic' },
 
@@ -165,8 +217,14 @@ export const COSTUME_ITEMS = [
   // === ACCESSORIES / OUTFITS ===
   { id: 'acc_scarf', slot: 'accessory', name: 'Cozy Scarf', icon: '🧣', rarity: 'common' },
   { id: 'acc_collar', slot: 'accessory', name: 'Bell Collar', icon: '🔔', rarity: 'common' },
+  { id: 'acc_apron', slot: 'accessory', name: 'Café Apron', icon: '🧁', rarity: 'common' },
+  { id: 'acc_satchel', slot: 'accessory', name: 'Potion Pouch', icon: '🧪', rarity: 'common' },
+  { id: 'acc_star_collar', slot: 'accessory', name: 'Starlight Ribbon', icon: '⭐', rarity: 'common' },
   { id: 'acc_bowtie', slot: 'accessory', name: 'Red Bowtie', icon: '🎀', rarity: 'rare' },
   { id: 'acc_backpack', slot: 'accessory', name: 'Mini Backpack', icon: '🎒', rarity: 'rare' },
+  { id: 'acc_leaf_cape', slot: 'accessory', name: 'Woodland Cloak', icon: '🍃', rarity: 'rare' },
+  { id: 'acc_jetpack', slot: 'accessory', name: 'Mini Jetpack', icon: '🚀', rarity: 'rare' },
+  { id: 'acc_blanket', slot: 'accessory', name: 'Patchwork Blanket', icon: '🛏️', rarity: 'epic' },
   { id: 'acc_chain', slot: 'accessory', name: 'Gold Chain', icon: '⛓️', rarity: 'epic' },
   { id: 'acc_cape', slot: 'accessory', name: 'Royal Cape', icon: '🦸', rarity: 'epic' },
   { id: 'acc_wings', slot: 'accessory', name: 'Angel Wings', icon: '🪽', rarity: 'legendary' },
@@ -180,18 +238,27 @@ export const COSTUME_ITEMS = [
   // === COLORS ===
   PIG_COLORS.color_peach,
   PIG_COLORS.color_vanilla_milk,
+  PIG_COLORS.color_oat_milk,
+  PIG_COLORS.color_denim,
+  PIG_COLORS.color_moss,
+  PIG_COLORS.color_moonstone,
   PIG_COLORS.color_banana_milk,
   PIG_COLORS.color_blueberry_milk,
   PIG_COLORS.color_matcha,
+  PIG_COLORS.color_rose_quartz,
+  PIG_COLORS.color_comet,
   PIG_COLORS.color_strawberry,
   PIG_COLORS.color_taro_milk,
   PIG_COLORS.color_mango_milk,
   PIG_COLORS.color_cloud,
   PIG_COLORS.color_midnight,
   PIG_COLORS.color_lavender,
+  PIG_COLORS.color_nebula_rose,
+  PIG_COLORS.color_buttercream,
   PIG_COLORS.color_sakura_milk,
   PIG_COLORS.color_boba_milk,
   PIG_COLORS.color_gold,
+  PIG_COLORS.color_plushie,
   PIG_COLORS.color_strawberry_shortcake,
   PIG_COLORS.color_cotton_candy,
   PIG_COLORS.color_galaxy,
@@ -203,8 +270,12 @@ export const COSTUME_ITEMS = [
   // === AURAS / BACKDROPS ===
   { id: 'aura_hearts', slot: 'aura', name: 'Floating Hearts', icon: '💕', rarity: 'rare' },
   { id: 'aura_sparkles', slot: 'aura', name: 'Starry Sparkles', icon: '✨', rarity: 'rare' },
+  { id: 'aura_fireflies', slot: 'aura', name: 'Enchanted Fireflies', icon: '🪲', rarity: 'rare' },
   { id: 'aura_blossoms', slot: 'aura', name: 'Sakura Petals', icon: '🌸', rarity: 'epic' },
+  { id: 'aura_meteors', slot: 'aura', name: 'Meteor Shower', icon: '☄️', rarity: 'epic' },
+  { id: 'aura_clouds', slot: 'aura', name: 'Fluffy Cloud Nap', icon: '☁️', rarity: 'legendary' },
   { id: 'aura_milk_bubbles', slot: 'aura', name: 'Creamy Milk Bubbles', icon: '🫧', rarity: 'legendary' },
+  { id: 'aura_neon', slot: 'aura', name: 'Neon Street Glow', icon: '🪩', rarity: 'legendary' },
   { id: 'aura_rainbow', slot: 'aura', name: 'Rainbow Glow', icon: '🌈', rarity: 'legendary' },
   { id: 'aura_saturn', slot: 'aura', name: 'Saturn Orbit', icon: '🪐', rarity: 'mythic' },
 
@@ -240,15 +311,15 @@ export const COSTUME_PACKS = [
     name: 'Cozy Pack',
     icon: '🎒',
     coins: 30,
-    desc: 'Comfy everyday hats, cozy colors & a rare shot at Starlight Eyes!',
+    desc: 'Comfy sleepwear, patchwork blankets, Honey Butter & Mythic Velvet Plushie + Starlight Eyes!',
     accent: '#34d399',
     rarityWeights: { common: 75.5, rare: 21.5, epic: 2.2, legendary: 0.6, mythic: 0.2 },
     pool: [
-      'hat_bow', 'hat_cap', 'hat_beanie', 'hat_sprout', 'color_peach',
-      'hat_beret', 'acc_backpack', 'color_banana_milk', 'aura_hearts',
-      'hat_cat', 'face_hearts', 'color_cloud',
-      'hat_halo', 'color_sakura_milk',
-      'face_star_eyes'
+      'hat_bow', 'hat_beanie', 'acc_scarf', 'color_peach', 'face_bandaid',
+      'acc_backpack', 'aura_hearts', 'hat_sleepcap', 'face_sleepmask',
+      'face_hearts', 'color_cloud', 'acc_blanket',
+      'color_buttercream', 'aura_clouds',
+      'face_star_eyes', 'color_plushie'
     ]
   },
   {
@@ -260,8 +331,8 @@ export const COSTUME_PACKS = [
     accent: '#fb7185',
     rarityWeights: { common: 73.5, rare: 22.8, epic: 2.6, legendary: 0.75, mythic: 0.35 },
     pool: [
-      'color_vanilla_milk', 'hat_bow', 'face_blush', 'face_bandaid', 'acc_scarf',
-      'color_banana_milk', 'color_blueberry_milk', 'color_matcha', 'hat_strawberry_cap',
+      'color_vanilla_milk', 'color_oat_milk', 'acc_apron', 'hat_cherry', 'face_sprinkles',
+      'color_banana_milk', 'color_blueberry_milk', 'color_matcha', 'hat_strawberry_cap', 'hat_beret',
       'color_strawberry', 'color_taro_milk', 'color_mango_milk', 'hat_whipped_cream',
       'color_sakura_milk', 'color_boba_milk', 'aura_milk_bubbles',
       'color_strawberry_shortcake', 'color_cotton_candy'
@@ -272,14 +343,14 @@ export const COSTUME_PACKS = [
     name: 'Style Pack',
     icon: '🕶️',
     coins: 55,
-    desc: 'Streetwear, frog hat, shades & Mythic Crystal Prism + Diamond Tiara!',
+    desc: 'Streetwear, frog hat, shades, Neon Glow & Mythic Crystal Prism + Diamond Tiara!',
     accent: '#818cf8',
     rarityWeights: { common: 72.5, rare: 23.6, epic: 2.7, legendary: 0.82, mythic: 0.38 },
     pool: [
-      'hat_cap', 'face_specs', 'face_bandaid', 'acc_collar', 'acc_scarf',
+      'hat_cap', 'face_specs', 'acc_collar', 'hat_bandana', 'color_denim',
       'hat_headphones', 'hat_bucket', 'face_shades', 'face_monocle', 'acc_bowtie',
       'hat_frog', 'hat_cat', 'acc_chain', 'color_midnight',
-      'face_visor', 'color_boba_milk',
+      'face_visor', 'aura_neon',
       'color_crystal', 'hat_diamond_crown'
     ]
   },
@@ -288,12 +359,12 @@ export const COSTUME_PACKS = [
     name: 'Fantasy Pack',
     icon: '🦄',
     coins: 70,
-    desc: 'Wizard gear, crowns, angel wings, rainbows & Mythic Phoenix Wings!',
+    desc: 'Enchanted woodland gear, wizard hats, royal crowns, angel wings & Mythic Phoenix Wings!',
     accent: '#c084fc',
     rarityWeights: { common: 72.0, rare: 23.9, epic: 2.8, legendary: 0.88, mythic: 0.42 },
     pool: [
-      'hat_sprout', 'hat_beanie', 'face_blush', 'acc_collar', 'color_peach',
-      'aura_sparkles', 'aura_hearts', 'hat_beret', 'color_blueberry_milk',
+      'hat_sprout', 'hat_mushroom', 'face_freckles', 'acc_satchel', 'color_moss',
+      'hat_flower_crown', 'acc_leaf_cape', 'aura_fireflies', 'color_rose_quartz',
       'hat_wizard', 'acc_cape', 'color_lavender', 'aura_blossoms',
       'hat_crown', 'hat_unicorn', 'acc_wings', 'aura_rainbow',
       'acc_phoenix'
@@ -304,14 +375,14 @@ export const COSTUME_PACKS = [
     name: 'Cosmic Pack',
     icon: '🪐',
     coins: 85,
-    desc: 'Starlight berets, golden treasures & Mythic Galaxy Nebula, Cosmic Halo + Saturn!',
+    desc: 'Astronaut gear, meteor showers, Golden Pig & Mythic Galaxy Nebula, Cosmic Halo + Saturn!',
     accent: '#f43f5e',
     rarityWeights: { common: 71.5, rare: 24.2, epic: 2.9, legendary: 0.95, mythic: 0.45 },
     pool: [
-      'color_vanilla_milk', 'face_specs', 'hat_beanie', 'acc_collar', 'face_blush',
-      'aura_sparkles', 'hat_headphones', 'color_matcha', 'face_monocle',
-      'hat_witch', 'color_cloud', 'color_midnight', 'color_taro_milk',
-      'color_gold', 'hat_halo', 'face_visor',
+      'face_blush', 'hat_antenna', 'acc_star_collar', 'color_moonstone', 'face_crescent',
+      'aura_sparkles', 'hat_astro', 'acc_jetpack', 'color_comet',
+      'hat_witch', 'face_eclipse', 'color_nebula_rose', 'aura_meteors',
+      'color_gold', 'hat_halo',
       'color_galaxy', 'hat_cosmic_halo', 'aura_saturn'
     ]
   }
@@ -472,6 +543,63 @@ function renderAuraLayer(auraId) {
       </g>
     `;
   }
+  if (auraId === 'aura_clouds') {
+    return `
+      <g class="pig-aura-float" opacity="0.9">
+        <g fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1">
+          <circle cx="18" cy="26" r="6" />
+          <circle cx="25" cy="23" r="7" />
+          <circle cx="32" cy="26" r="5.5" />
+        </g>
+        <g fill="#e0f2fe" stroke="#bae6fd" stroke-width="1">
+          <circle cx="94" cy="24" r="5.5" />
+          <circle cx="101" cy="22" r="6.5" />
+          <circle cx="108" cy="25" r="5" />
+        </g>
+        <text x="16" y="76" font-size="9" font-weight="800" fill="#a5b4fc">z</text>
+        <text x="23" y="68" font-size="11" font-weight="800" fill="#c4b5fd">Z</text>
+      </g>
+    `;
+  }
+  if (auraId === 'aura_neon') {
+    return `
+      <g class="pig-aura-float">
+        <circle cx="60" cy="56" r="45" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="10 6" opacity="0.72" />
+        <circle cx="60" cy="56" r="39" fill="none" stroke="#f472b6" stroke-width="2" stroke-dasharray="6 8" opacity="0.72" />
+        <circle cx="18" cy="24" r="2.6" fill="#22d3ee" />
+        <circle cx="104" cy="26" r="2.6" fill="#f472b6" />
+        <circle cx="104" cy="80" r="2.2" fill="#a855f7" />
+      </g>
+    `;
+  }
+  if (auraId === 'aura_fireflies') {
+    return `
+      <g class="pig-aura-float">
+        <circle cx="19" cy="28" r="5" fill="#bef264" opacity="0.28" />
+        <circle cx="19" cy="28" r="2.2" fill="#fef08a" />
+        <circle cx="103" cy="24" r="5.5" fill="#fde047" opacity="0.28" />
+        <circle cx="103" cy="24" r="2.4" fill="#fef9c3" />
+        <circle cx="22" cy="78" r="4.5" fill="#86efac" opacity="0.3" />
+        <circle cx="22" cy="78" r="2" fill="#ecfccb" />
+        <circle cx="105" cy="72" r="4.8" fill="#fde047" opacity="0.28" />
+        <circle cx="105" cy="72" r="2.1" fill="#fef08a" />
+        <circle cx="34" cy="14" r="1.6" fill="#bef264" />
+      </g>
+    `;
+  }
+  if (auraId === 'aura_meteors') {
+    return `
+      <g class="pig-aura-float">
+        <line x1="10" y1="24" x2="32" y2="14" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" opacity="0.75" />
+        <circle cx="32" cy="14" r="2.4" fill="#e0f2fe" />
+        <line x1="88" y1="18" x2="112" y2="9" stroke="#fde047" stroke-width="2.4" stroke-linecap="round" opacity="0.82" />
+        <circle cx="88" cy="18" r="2.6" fill="#fef9c3" />
+        <line x1="12" y1="78" x2="30" y2="70" stroke="#c084fc" stroke-width="2" stroke-linecap="round" opacity="0.7" />
+        <circle cx="12" cy="78" r="2.1" fill="#f3e8ff" />
+        <circle cx="104" cy="76" r="2" fill="#38bdf8" opacity="0.85" />
+      </g>
+    `;
+  }
   if (auraId === 'aura_rainbow') {
     return `
       <g opacity="0.6">
@@ -578,6 +706,79 @@ function renderHatLayer(hatId) {
         <path d="M62 33 Q61 23 64 17" fill="none" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round" />
         <ellipse cx="56" cy="18" rx="6" ry="3.3" transform="rotate(-24 56 18)" fill="#4ade80" stroke="#15803d" stroke-width="1.2" />
         <ellipse cx="69" cy="18" rx="6" ry="3.3" transform="rotate(24 69 18)" fill="#22c55e" stroke="#15803d" stroke-width="1.2" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_cherry') {
+    return `
+      <g>
+        <path d="M56 31 Q62 16 68 20 Q69 24 72 30" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round" />
+        <ellipse cx="70" cy="19" rx="5" ry="2.6" transform="rotate(-18 70 19)" fill="#4ade80" stroke="#15803d" stroke-width="1" />
+        <circle cx="55" cy="31" r="5.2" fill="#e11d48" stroke="#9f1239" stroke-width="1.2" />
+        <circle cx="71" cy="30" r="5.2" fill="#f43f5e" stroke="#9f1239" stroke-width="1.2" />
+        <circle cx="53.5" cy="29.3" r="1.4" fill="#ffe4e6" />
+        <circle cx="69.5" cy="28.3" r="1.4" fill="#ffe4e6" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_bandana') {
+    return `
+      <g>
+        <path d="M46 37 Q64 28 82 36 L80 41 Q64 34 47 42 Z" fill="#dc2626" stroke="#991b1b" stroke-width="1.2" />
+        <path d="M47 38 L37 33 L41 42 Z" fill="#ef4444" stroke="#991b1b" stroke-width="1.1" />
+        <circle cx="48" cy="38" r="2.6" fill="#f87171" stroke="#991b1b" stroke-width="1" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_mushroom') {
+    return `
+      <g>
+        <path d="M44 35 C45 17, 81 17, 82 35 Z" fill="#ef4444" stroke="#991b1b" stroke-width="1.4" />
+        <ellipse cx="63" cy="35" rx="19" ry="4" fill="#fef3c7" stroke="#d97706" stroke-width="1" />
+        <circle cx="54" cy="26" r="3.2" fill="#ffffff" />
+        <circle cx="65" cy="22" r="3.6" fill="#ffffff" />
+        <circle cx="74" cy="28" r="2.8" fill="#ffffff" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_antenna') {
+    return `
+      <g>
+        <path d="M55 34 Q50 22 46 16" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M71 34 Q76 22 80 16" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="46" cy="15" r="4.2" fill="#6ee7b7" stroke="#047857" stroke-width="1.2" />
+        <circle cx="80" cy="15" r="4.2" fill="#6ee7b7" stroke="#047857" stroke-width="1.2" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_sleepcap') {
+    return `
+      <g>
+        <path d="M46 35 C47 16, 72 13, 86 24 C77 25, 76 31, 78 35 Z" fill="#a78bfa" stroke="#6d28d9" stroke-width="1.3" />
+        <rect x="44" y="31" width="36" height="5.5" rx="2.8" fill="#ede9fe" stroke="#8b5cf6" stroke-width="1.1" />
+        <circle cx="87" cy="25" r="4.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_flower_crown') {
+    return `
+      <g>
+        <path d="M47 34 Q64 28 81 34" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" />
+        <circle cx="52" cy="32" r="4.2" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9" />
+        <circle cx="52" cy="32" r="1.8" fill="#facc15" />
+        <circle cx="63" cy="29" r="4.6" fill="#fbcfe8" stroke="#f472b6" stroke-width="0.9" />
+        <circle cx="63" cy="29" r="2" fill="#fde047" />
+        <circle cx="75" cy="32" r="4.2" fill="#fef08a" stroke="#eab308" stroke-width="0.9" />
+        <circle cx="75" cy="32" r="1.8" fill="#fb923c" />
+      </g>
+    `;
+  }
+  if (hatId === 'hat_astro') {
+    return `
+      <g>
+        <circle cx="76" cy="52" r="25" fill="rgba(186, 230, 253, 0.22)" stroke="#e2e8f0" stroke-width="2.4" />
+        <path d="M60 36 A19 19 0 0 1 78 30" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.8" />
+        <path d="M58 72 Q74 79 92 71" fill="none" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round" />
       </g>
     `;
   }
@@ -831,6 +1032,48 @@ function renderFaceLayer(faceId) {
       </g>
     `;
   }
+  if (faceId === 'face_sprinkles') {
+    return `
+      <g stroke-width="2" stroke-linecap="round">
+        <line x1="69" y1="60" x2="72" y2="62" stroke="#f472b6" />
+        <line x1="74" y1="59" x2="77" y2="61" stroke="#38bdf8" />
+        <line x1="71" y1="64" x2="75" y2="64" stroke="#facc15" />
+        <line x1="77" y1="64" x2="79" y2="62" stroke="#4ade80" />
+      </g>
+    `;
+  }
+  if (faceId === 'face_freckles') {
+    return `
+      <g>
+        <circle cx="70" cy="62" r="1.4" fill="#fde047" />
+        <circle cx="74" cy="60.5" r="1.1" fill="#fef9c3" />
+        <circle cx="76.5" cy="63" r="1.5" fill="#facc15" />
+        <circle cx="72.5" cy="65" r="1" fill="#fde047" />
+      </g>
+    `;
+  }
+  if (faceId === 'face_crescent') {
+    return `
+      <path d="M74 58.5 A4.2 4.2 0 1 0 78 64.5 A3.2 3.2 0 1 1 74 58.5 Z" fill="#fde047" stroke="#ca8a04" stroke-width="0.7" />
+    `;
+  }
+  if (faceId === 'face_sleepmask') {
+    return `
+      <g>
+        <rect x="65" y="38" width="20" height="8.5" rx="4.2" fill="#f9a8d4" stroke="#db2777" stroke-width="1.2" />
+        <path d="M69 42 Q71.5 44 74 42 M77 42 Q79.5 44 82 42" fill="none" stroke="#9d174d" stroke-width="1.2" stroke-linecap="round" />
+      </g>
+    `;
+  }
+  if (faceId === 'face_eclipse') {
+    return `
+      <g>
+        <rect x="68" y="44" width="19" height="10" rx="5" fill="#4c1d95" stroke="#facc15" stroke-width="1.5" />
+        <circle cx="78" cy="49" r="3.4" fill="#facc15" />
+        <circle cx="79.4" cy="49" r="2.8" fill="#4c1d95" />
+      </g>
+    `;
+  }
   if (faceId === 'face_snow_blush') {
     return `
       <g stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round">
@@ -917,6 +1160,59 @@ function renderAccessoryLayer(accId) {
       </g>
     `;
   }
+  if (accId === 'acc_apron') {
+    return `
+      <g>
+        <path d="M40 58 Q58 65 76 58 L73 77 Q58 82 43 77 Z" fill="#fff7ed" stroke="#f9a8d4" stroke-width="1.4" />
+        <rect x="52" y="64" width="12" height="8" rx="2.5" fill="#fce7f3" stroke="#f472b6" stroke-width="1" />
+      </g>
+    `;
+  }
+  if (accId === 'acc_satchel') {
+    return `
+      <g>
+        <path d="M44 46 L68 72" stroke="#92400e" stroke-width="2.4" />
+        <rect x="36" y="52" width="15" height="14" rx="4" fill="#b45309" stroke="#78350f" stroke-width="1.3" />
+        <circle cx="43.5" cy="59" r="3" fill="#38bdf8" stroke="#0284c7" stroke-width="1" />
+      </g>
+    `;
+  }
+  if (accId === 'acc_star_collar') {
+    return `
+      <g>
+        <path d="M62 72 Q76 79 86 69" fill="none" stroke="#312e81" stroke-width="3.6" stroke-linecap="round" />
+        <path d="M77 73 L78.5 76.5 L82 77 L79.3 79.3 L80 82.8 L77 81 L74 82.8 L74.7 79.3 L72 77 L75.5 76.5 Z" fill="#fde047" stroke="#ca8a04" stroke-width="0.8" />
+      </g>
+    `;
+  }
+  if (accId === 'acc_leaf_cape') {
+    return `
+      <g>
+        <path d="M66 42 C44 42, 24 54, 19 72 C35 73, 52 70, 65 62 Z" fill="#16a34a" stroke="#14532d" stroke-width="1.3" opacity="0.92" />
+        <path d="M58 48 Q42 56 26 68" fill="none" stroke="#86efac" stroke-width="1.5" stroke-linecap="round" />
+      </g>
+    `;
+  }
+  if (accId === 'acc_jetpack') {
+    return `
+      <g>
+        <rect x="26" y="45" width="14" height="22" rx="5" fill="#cbd5e1" stroke="#475569" stroke-width="1.4" />
+        <rect x="29" y="49" width="8" height="6" rx="2" fill="#38bdf8" />
+        <path d="M29 67 L33 78 L37 67 Z" fill="#f97316" />
+        <path d="M31 67 L33 74 L35 67 Z" fill="#fde047" />
+      </g>
+    `;
+  }
+  if (accId === 'acc_blanket') {
+    return `
+      <g>
+        <path d="M31 48 Q54 37 72 48 L68 72 Q50 76 31 67 Z" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.3" opacity="0.92" />
+        <line x1="42" y1="45" x2="40" y2="70" stroke="#93c5fd" stroke-width="2" opacity="0.7" />
+        <line x1="56" y1="44" x2="54" y2="73" stroke="#fde047" stroke-width="2" opacity="0.7" />
+        <line x1="31" y1="58" x2="69" y2="59" stroke="#f9a8d4" stroke-width="2" opacity="0.8" />
+      </g>
+    `;
+  }
   if (accId === 'acc_chain') {
     return `
       <g>
@@ -987,6 +1283,11 @@ export function renderPigSVG(mood = 'happy', equipped = {}, width = 94, height =
         <circle cx="48" cy="41" r="1.6" fill="#f43f5e" opacity="0.85" />
         <circle cx="64" cy="40" r="1.6" fill="#f43f5e" opacity="0.85" />
         <circle cx="73" cy="44" r="1.4" fill="#fb7185" opacity="0.85" />
+      ` : ''}
+
+      ${palette.plushStitch ? `
+        <path d="M58 33 L58 83" stroke="rgba(255,255,255,0.55)" stroke-width="1.3" stroke-dasharray="3 3" />
+        <path d="M46 61 C43 58, 43 54.5, 45.2 54.5 C46 54.5, 46 55.5, 46 55.5 C46 55.5, 46 54.5, 46.8 54.5 C49 54.5, 49 58, 46 61 Z" fill="#fde047" opacity="0.9" />
       ` : ''}
 
       ${palette.sparkleSkin ? `
