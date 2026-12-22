@@ -1,6 +1,6 @@
 {
   "name": "top-planner",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Piggy — a sleek macOS menu bar planner for tasks, time blocking, Pomodoro focus, gamified Piggy Bank coins, cloud sync, and global leaderboards.",
   "main": "src/main/main.js",
   "scripts": {

@@ -70,21 +70,40 @@ function getNextDuplicateSellPrice(g, itemId) {
   return getDuplicateSellValue(pack ? pack.coins : 30, item ? item.rarity : 'common');
 }
 
-function sellOneDuplicate(app, itemId) {
+function canSellItem(g, itemId) {
+  const count = g.itemCounts?.[itemId] || 0;
+  if (count <= 0) return false;
+  // Starter Classic Pink can only be sold if you own extra duplicates (> 1)
+  if (itemId === 'color_pink' && count <= 1) return false;
+  return true;
+}
+
+function sellItemCopy(app, itemId) {
   const g = app.data.gamification;
   ensureWardrobeDefaults(g);
-  const currentCount = g.itemCounts[itemId] || 0;
-  if (currentCount <= 1) {
-    app.showToast('No extra duplicate left to sell.');
+  if (!canSellItem(g, itemId)) {
+    app.showToast('Starter Classic Pink cannot be sold.');
     return null;
   }
 
+  const currentCount = g.itemCounts[itemId] || 0;
   const queue = Array.isArray(g.duplicateSellPrices[itemId]) ? g.duplicateSellPrices[itemId] : [];
   const sellCoins = queue.length > 0
     ? Math.max(1, Math.round(Number(queue.pop()) || 14))
     : getNextDuplicateSellPrice(g, itemId);
   g.duplicateSellPrices[itemId] = queue;
-  g.itemCounts[itemId] = currentCount - 1;
+
+  const newCount = currentCount - 1;
+  if (newCount <= 0) {
+    delete g.itemCounts[itemId];
+    g.unlockedItems = g.unlockedItems.filter((id) => id !== itemId);
+    const item = ITEM_BY_ID[itemId];
+    if (item && g.equipped[item.slot] === itemId) {
+      g.equipped[item.slot] = item.slot === 'color' ? 'color_pink' : '';
+    }
+  } else {
+    g.itemCounts[itemId] = newCount;
+  }
 
   // Credit sell-back coins; only raise lifetimeCoins if a rare/mythic profit lifts coins above lifetimeCoins
   g.coins = (g.coins || 0) + sellCoins;
@@ -95,13 +114,76 @@ function sellOneDuplicate(app, itemId) {
   const item = ITEM_BY_ID[itemId];
   const itemName = item ? item.name : itemId;
   g.history = g.history || [];
-  g.history.unshift({ label: `Sold duplicate: ${itemName}`, delta: sellCoins, at: Date.now() });
+  g.history.unshift({
+    label: `Sold ${newCount > 0 ? 'duplicate: ' : ''}${itemName}`,
+    delta: sellCoins,
+    at: Date.now()
+  });
   if (g.history.length > 50) g.history = g.history.slice(0, 50);
 
   if (app.data.settings.soundEnabled) playChime('coin');
   app.saveOnly();
   app.updateHeader();
-  return { sellCoins, newCount: g.itemCounts[itemId], itemName };
+  return { sellCoins, newCount, itemName };
+}
+
+function openConfirmSellModal(app, itemId) {
+  const g = app.data.gamification;
+  ensureWardrobeDefaults(g);
+  const item = ITEM_BY_ID[itemId];
+  if (!item || !canSellItem(g, itemId)) return;
+
+  const count = g.itemCounts[itemId] || 1;
+  const sellVal = getNextDuplicateSellPrice(g, itemId);
+  const isLastCopy = count <= 1;
+  const afterCoins = (g.coins || 0) + sellVal;
+  const previewEquipped = { ...g.equipped, [item.slot]: item.id };
+
+  const html = `
+    <div style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:9px; padding:4px 0;">
+      <div>${renderPigSVG('happy', previewEquipped, 100, 90)}</div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        ${renderRarityBadge(item.rarity)}
+        ${count > 1 ? `<span class="dup-qty-pill">×${count} → ×${count - 1}</span>` : ''}
+      </div>
+      <div>
+        <div style="font-size:15px; font-weight:700;">Sell ${item.icon} ${escapeHtml(item.name)}?</div>
+        <div style="font-size:11.5px; color:${isLastCopy ? '#fbbf24' : 'var(--text-secondary)'}; margin-top:3px;">
+          ${isLastCopy
+            ? 'This is your only copy — selling removes it from your Closet.'
+            : `You’ll keep ×${count - 1} in your Closet.`}
+        </div>
+      </div>
+
+      <div class="confirm-balance-box">
+        <span>🪙 ${g.coins}</span>
+        <span style="color:var(--text-muted);">→</span>
+        <strong style="color:#fbbf24;">🪙 ${afterCoins}</strong>
+        <span style="color:#34d399; font-size:11px;">(+${sellVal})</span>
+      </div>
+
+      <div style="display:flex; gap:8px; width:100%; margin-top:2px;">
+        <button type="button" id="cs-cancel" class="btn" style="flex:1;">Cancel</button>
+        <button type="button" id="cs-confirm" class="btn btn-gold" style="flex:1.3;">Sell (+${sellVal}🪙)</button>
+      </div>
+    </div>
+  `;
+
+  app.openModal('Sell Closet Item', html, (body) => {
+    body.querySelector('#cs-cancel').addEventListener('click', () => app.closeModal());
+    body.querySelector('#cs-confirm').addEventListener('click', () => {
+      const res = sellItemCopy(app, itemId);
+      app.closeModal();
+      app.render();
+      if (res) {
+        app.showToast(
+          res.newCount > 0
+            ? `Sold 1 ${res.itemName} for +${res.sellCoins}🪙 (now ×${res.newCount})`
+            : `Sold ${res.itemName} for +${res.sellCoins}🪙`
+        );
+      }
+    });
+  });
 }
 
 function renderRarityBadge(rarity) {
@@ -353,16 +435,33 @@ export function renderPiggyView(container, app) {
       </div>
     ` : shopTab === 'closet' ? `
       <!-- Dress-Up Closet -->
-      <div class="h-scroll" style="margin-bottom:8px;">
-        ${SLOT_TABS.map(([slot, label]) => `
-          <button class="chip ${closetSlot === slot ? 'active' : ''}" data-closet-slot="${slot}">
-            ${label}
-          </button>
-        `).join('')}
+      <div class="closet-top-bar">
+        <div class="h-scroll" style="flex:1; min-width:0;">
+          ${SLOT_TABS.map(([slot, label]) => `
+            <button class="chip ${closetSlot === slot ? 'active' : ''}" data-closet-slot="${slot}">
+              ${label}
+            </button>
+          `).join('')}
+        </div>
+        <button
+          type="button"
+          id="btn-closet-sell-mode"
+          class="btn btn-sm ${ui.piggySellMode ? 'btn-gold' : ''}"
+          style="flex-shrink:0; padding:4px 9px; font-size:11px;"
+          title="Sell items from your closet for coins"
+        >
+          ${ui.piggySellMode ? '✓ Done' : '💰 Sell'}
+        </button>
       </div>
 
+      ${ui.piggySellMode ? `
+        <div class="sell-mode-banner">
+          Tap any owned item below to sell it for coins.
+        </div>
+      ` : ''}
+
       <div class="closet-grid">
-        ${closetSlot !== 'color' ? `
+        ${!ui.piggySellMode && closetSlot !== 'color' ? `
           <button
             type="button"
             class="closet-item owned ${!g.equipped[closetSlot] ? 'equipped' : ''}"
@@ -378,7 +477,32 @@ export function renderPiggyView(container, app) {
           const owned = unlockedSet.has(item.id);
           const count = owned ? (g.itemCounts[item.id] || 1) : 0;
           const isEquipped = g.equipped[item.slot] === item.id;
+          const sellable = owned && canSellItem(g, item.id);
+          const sellVal = sellable ? getNextDuplicateSellPrice(g, item.id) : 0;
           const rMeta = RARITY_META[item.rarity] || RARITY_META.common;
+
+          if (ui.piggySellMode) {
+            return `
+              <button
+                type="button"
+                class="closet-item ${sellable ? 'owned sellable' : 'locked'} ${owned && item.rarity === 'mythic' ? 'mythic-item' : ''}"
+                style="--rarity:${rMeta.color};"
+                ${sellable ? `data-sell-item="${item.id}"` : 'disabled'}
+                title="${sellable ? `Sell ${item.name} for +${sellVal}🪙` : owned ? 'Starter item (cannot be sold)' : 'Locked'}"
+              >
+                <span class="closet-rarity-dot" style="background:${rMeta.color};"></span>
+                ${count > 1 ? `<span class="closet-count-badge">×${count}</span>` : ''}
+                <span class="closet-icon">${owned ? item.icon : '🔒'}</span>
+                <span class="closet-name">${owned ? escapeHtml(item.name) : rMeta.label}</span>
+                ${sellable
+                  ? `<span class="closet-sell-tag">+${sellVal}🪙</span>`
+                  : owned
+                    ? `<span class="closet-sell-tag starter">Starter</span>`
+                    : ''}
+              </button>
+            `;
+          }
+
           return `
             <button
               type="button"
@@ -397,30 +521,52 @@ export function renderPiggyView(container, app) {
       </div>
 
       ${(() => {
+        if (ui.piggySellMode) return '';
+        const eqId = g.equipped[closetSlot];
+        const eqItem = eqId ? ITEM_BY_ID[eqId] : null;
+        const canSellEq = eqItem && canSellItem(g, eqItem.id);
+        const eqSellVal = canSellEq ? getNextDuplicateSellPrice(g, eqItem.id) : 0;
+        const eqCount = eqItem ? (g.itemCounts[eqItem.id] || 1) : 0;
         const dupItems = COSTUME_ITEMS.filter((i) => (g.itemCounts[i.id] || 0) > 1);
-        if (dupItems.length === 0) return '';
         return `
-          <div class="section-label" style="margin-top:10px;">Extra Duplicates in Inventory</div>
-          <div class="settings-group" style="display:flex; flex-direction:column; gap:5px;">
-            ${dupItems.map((item) => {
-              const count = g.itemCounts[item.id] || 1;
-              const sellVal = getNextDuplicateSellPrice(g, item.id);
-              return `
-                <div class="settings-row" style="padding:3px 0;">
-                  <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-                    <span style="font-size:14px;">${item.icon}</span>
-                    <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                      ${escapeHtml(item.name)}
-                    </span>
-                    <span class="dup-qty-pill">×${count}</span>
+          ${canSellEq ? `
+            <div class="closet-selected-bar">
+              <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+                <span style="font-size:15px;">${eqItem.icon}</span>
+                <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                  ${escapeHtml(eqItem.name)}
+                </span>
+                ${eqCount > 1 ? `<span class="dup-qty-pill">×${eqCount}</span>` : ''}
+              </div>
+              <button type="button" class="btn btn-sm btn-gold" data-sell-item="${eqItem.id}" style="padding:3px 9px; font-size:10.5px; flex-shrink:0;">
+                💰 Sell${eqCount > 1 ? ' 1' : ''} (+${eqSellVal}🪙)
+              </button>
+            </div>
+          ` : ''}
+
+          ${dupItems.length > 0 ? `
+            <div class="section-label" style="margin-top:10px;">Extra Duplicates</div>
+            <div class="settings-group" style="display:flex; flex-direction:column; gap:5px;">
+              ${dupItems.map((item) => {
+                const count = g.itemCounts[item.id] || 1;
+                const sellVal = getNextDuplicateSellPrice(g, item.id);
+                return `
+                  <div class="settings-row" style="padding:3px 0;">
+                    <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+                      <span style="font-size:14px;">${item.icon}</span>
+                      <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${escapeHtml(item.name)}
+                      </span>
+                      <span class="dup-qty-pill">×${count}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-gold" data-sell-dup="${item.id}" style="padding:3px 8px; font-size:10.5px;">
+                      Sell 1 (+${sellVal}🪙)
+                    </button>
                   </div>
-                  <button type="button" class="btn btn-sm btn-gold" data-sell-dup="${item.id}" style="padding:3px 8px; font-size:10.5px;">
-                    Sell 1 (+${sellVal}🪙)
-                  </button>
-                </div>
-              `;
-            }).join('')}
-          </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
         `;
       })()}
     ` : shopTab === 'leaderboard' ? `
@@ -494,9 +640,20 @@ export function renderPiggyView(container, app) {
     app.showToast(g.allowDuplicates ? 'Duplicates enabled' : 'No-Duplicates mode');
   });
 
+  container.querySelector('#btn-closet-sell-mode')?.addEventListener('click', () => {
+    ui.piggySellMode = !ui.piggySellMode;
+    app.render();
+  });
+
+  container.querySelectorAll('[data-sell-item]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openConfirmSellModal(app, btn.dataset.sellItem);
+    });
+  });
+
   container.querySelectorAll('[data-sell-dup]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = sellOneDuplicate(app, btn.dataset.sellDup);
+      const res = sellItemCopy(app, btn.dataset.sellDup);
       if (res) {
         app.render();
         app.showToast(`Sold 1 ${res.itemName} for +${res.sellCoins}🪙 (now ×${res.newCount})`);
@@ -789,12 +946,12 @@ function openMysteryPack(app, pack) {
 
   // Deduct & persist immediately so closing mid-animation never loses the pull
   g.coins -= pack.coins;
+  g.duplicateSellPrices[item.id] = Array.isArray(g.duplicateSellPrices[item.id])
+    ? g.duplicateSellPrices[item.id]
+    : [];
+  g.duplicateSellPrices[item.id].push(sellBackCoins);
   if (isDuplicate) {
     g.itemCounts[item.id] = (g.itemCounts[item.id] || 1) + 1;
-    g.duplicateSellPrices[item.id] = Array.isArray(g.duplicateSellPrices[item.id])
-      ? g.duplicateSellPrices[item.id]
-      : [];
-    g.duplicateSellPrices[item.id].push(sellBackCoins);
   } else {
     g.unlockedItems.push(item.id);
     g.itemCounts[item.id] = 1;
@@ -887,7 +1044,7 @@ function openMysteryPack(app, pack) {
 
     app.openModal(`${pack.icon} ${pack.name} Opened!`, revealHtml, (body) => {
       body.querySelector('#pr-sell-dup')?.addEventListener('click', () => {
-        const res = sellOneDuplicate(app, item.id);
+        const res = sellItemCopy(app, item.id);
         app.closeModal();
         app.render();
         if (res) {
