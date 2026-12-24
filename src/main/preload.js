@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   updater: {
     getState: () => ipcRenderer.invoke('updater:get-state'),
     checkNow: () => ipcRenderer.invoke('updater:check-now'),
+    installOta: () => ipcRenderer.invoke('updater:install-ota'),
     onStatus: (cb) => ipcRenderer.on('updater:status', (_e, state) => cb(state))
   },
 

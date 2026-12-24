@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const {
   app,
@@ -19,8 +20,21 @@ const { SpotifyController } = require('./spotify');
 const { FocusBlocker } = require('./focusBlocker');
 const coinBalancer = require('./coinBalancer');
 const { FirebaseSyncService } = require('./firebaseSync');
-const { UpdateChecker } = require('./updater');
+const { UpdateChecker, markOtaBootHealthy } = require('./updater');
 const { TaskValuator } = require('./taskValuator');
+
+function getActiveVersion() {
+  if (process.env.PIGGY_ACTIVE_VERSION) return process.env.PIGGY_ACTIVE_VERSION;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
+    if (pkg && pkg.version) return String(pkg.version).trim();
+  } catch (_) {}
+  return app.getVersion();
+}
+
+function getBundledVersion() {
+  return process.env.PIGGY_BUNDLED_VERSION || app.getVersion();
+}
 
 const WINDOW_WIDTH = 428;
 const WINDOW_HEIGHT = 640;
@@ -565,14 +579,21 @@ function setupIPC() {
     return await firebaseSync.fetchLeaderboard(opts || {});
   });
 
-  // App Update Checker IPC
+  // App Update Checker & Instant OTA Updater IPC
   ipcMain.handle('updater:get-state', () => {
-    return updateChecker ? updateChecker.getState() : { currentVersion: app.getVersion(), updateAvailable: false };
+    return updateChecker
+      ? updateChecker.getState()
+      : { currentVersion: getActiveVersion(), updateAvailable: false };
   });
 
   ipcMain.handle('updater:check-now', async () => {
-    if (!updateChecker) return { currentVersion: app.getVersion(), updateAvailable: false };
+    if (!updateChecker) return { currentVersion: getActiveVersion(), updateAvailable: false };
     return await updateChecker.checkNow({ silent: false });
+  });
+
+  ipcMain.handle('updater:install-ota', async () => {
+    if (!updateChecker) return { ok: false, error: 'Updater not ready.' };
+    return await updateChecker.installOtaUpdate();
   });
 
   ipcMain.on('planner:quit', () => {
@@ -582,6 +603,8 @@ function setupIPC() {
 }
 
 app.whenReady().then(() => {
+  markOtaBootHealthy();
+
   if (process.platform === 'darwin' && app.dock) {
     app.dock.hide();
   }
@@ -600,11 +623,23 @@ app.whenReady().then(() => {
   taskValuator = new TaskValuator({ firebaseApp: firebaseSync.firebaseApp });
 
   updateChecker = new UpdateChecker({
-    currentVersion: app.getVersion(),
+    currentVersion: getActiveVersion(),
+    bundledVersion: getBundledVersion(),
+    otaActive: process.env.PIGGY_OTA_ACTIVE === '1',
+    userDataDir: app.getPath('userData'),
     onStatusChanged: (state) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('updater:status', state);
       }
+    },
+    onRequestRelaunch: () => {
+      isQuitting = true;
+      if (spotify) spotify.destroy();
+      if (focusBlocker) focusBlocker.destroy();
+      if (updateChecker) updateChecker.stop();
+      globalShortcut.unregisterAll();
+      app.relaunch();
+      app.exit(0);
     }
   });
   updateChecker.start();

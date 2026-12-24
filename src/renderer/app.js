@@ -123,14 +123,20 @@ class TopPlannerApp {
 
     this.updateState = {
       currentVersion: '1.0.0',
+      bundledVersion: '1.0.0',
+      otaActive: false,
       latestVersion: '1.0.0',
       updateAvailable: false,
+      canOtaUpdate: false,
+      otaSizeFormatted: '',
       downloadUrl: 'https://piggy-planner-cmtwl.web.app',
       pageUrl: 'https://piggy-planner-cmtwl.web.app',
       releaseNotesUrl: '',
       sizeFormatted: '',
       checkedAt: 0,
       checking: false,
+      installing: false,
+      installStage: '',
       error: null
     };
     this.dismissedUpdateVersion = null;
@@ -323,11 +329,16 @@ class TopPlannerApp {
 
     // Update banner buttons
     this.els.btnUpdateDownload?.addEventListener('click', () => {
-      const url = this.updateState?.downloadUrl || this.updateState?.pageUrl || 'https://piggy-planner-cmtwl.web.app';
-      window.plannerAPI.openExternal(url);
-      this.showToast(`Downloading Piggy v${this.updateState?.latestVersion || ''}…`);
+      if (this.updateState?.canOtaUpdate && window.plannerAPI.updater?.installOta) {
+        this.installOtaUpdate();
+      } else {
+        const url = this.updateState?.downloadUrl || this.updateState?.pageUrl || 'https://piggy-planner-cmtwl.web.app';
+        window.plannerAPI.openExternal(url);
+        this.showToast(`Downloading Piggy v${this.updateState?.latestVersion || ''}…`);
+      }
     });
     this.els.btnUpdateDismiss?.addEventListener('click', () => {
+      if (this.updateState?.installing) return;
       this.dismissedUpdateVersion = this.updateState?.latestVersion || null;
       this.updateBannerUI();
     });
@@ -508,6 +519,14 @@ class TopPlannerApp {
     this.updateBannerUI();
   }
 
+  getUpdateStageLabel(stage) {
+    if (stage === 'downloading') return 'Downloading…';
+    if (stage === 'verifying') return 'Verifying…';
+    if (stage === 'extracting') return 'Installing…';
+    if (stage === 'restarting') return 'Restarting…';
+    return 'Updating…';
+  }
+
   updateBannerUI() {
     const banner = this.els.updateBanner;
     if (!banner) return;
@@ -515,12 +534,25 @@ class TopPlannerApp {
     const show = Boolean(
       u.updateAvailable &&
       u.latestVersion &&
-      this.dismissedUpdateVersion !== u.latestVersion
+      (u.installing || this.dismissedUpdateVersion !== u.latestVersion)
     );
     banner.classList.toggle('hidden', !show);
     if (show && this.els.updateBannerLabel) {
-      const sizeStr = u.sizeFormatted ? ` (${u.sizeFormatted})` : '';
-      this.els.updateBannerLabel.textContent = `Piggy v${u.latestVersion} is out!${sizeStr}`;
+      const sizeStr = u.canOtaUpdate
+        ? (u.otaSizeFormatted ? ` (${u.otaSizeFormatted})` : '')
+        : (u.sizeFormatted ? ` (${u.sizeFormatted})` : '');
+      this.els.updateBannerLabel.textContent = u.installing
+        ? `Updating Piggy to v${u.latestVersion}…`
+        : `Piggy v${u.latestVersion} is out!${sizeStr}`;
+    }
+    if (show && this.els.btnUpdateDownload) {
+      this.els.btnUpdateDownload.disabled = Boolean(u.installing);
+      this.els.btnUpdateDownload.textContent = u.installing
+        ? this.getUpdateStageLabel(u.installStage)
+        : (u.canOtaUpdate ? '⚡ Update & Restart' : '⬇ Download');
+    }
+    if (show && this.els.btnUpdateDismiss) {
+      this.els.btnUpdateDismiss.classList.toggle('hidden', Boolean(u.installing));
     }
   }
 
@@ -536,9 +568,45 @@ class TopPlannerApp {
     if (state.error) {
       this.showToast(`Update check failed: ${state.error}`);
     } else if (state.updateAvailable) {
-      this.showToast(`✨ Piggy v${state.latestVersion} is available!`);
+      this.showToast(
+        state.canOtaUpdate
+          ? `⚡ Piggy v${state.latestVersion} ready for instant update!`
+          : `✨ Piggy v${state.latestVersion} is available!`
+      );
     } else {
       this.showToast(`✓ You’re on the latest version (v${state.currentVersion})`);
+    }
+  }
+
+  async installOtaUpdate() {
+    if (!window.plannerAPI.updater?.installOta) return;
+    if (this.updateState?.installing) return;
+
+    this.updateState = {
+      ...this.updateState,
+      installing: true,
+      installStage: 'downloading',
+      error: null
+    };
+    this.updateBannerUI();
+    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    this.showToast(`⚡ Downloading Piggy v${this.updateState?.latestVersion || ''}…`);
+
+    const res = await window.plannerAPI.updater.installOta();
+    if (res && res.state) {
+      this.updateState = res.state;
+      this.updateBannerUI();
+      if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
+    }
+
+    if (res && res.ok) {
+      this.showToast(`✨ Updated to v${res.version} — restarting Piggy…`);
+    } else if (res && res.fallbackToDmg) {
+      const url = this.updateState?.downloadUrl || this.updateState?.pageUrl || 'https://piggy-planner-cmtwl.web.app';
+      window.plannerAPI.openExternal(url);
+      this.showToast('This release needs a full .dmg install — opening download…');
+    } else {
+      this.showToast((res && res.error) || 'Update failed — try again or download the .dmg');
     }
   }
 
@@ -776,40 +844,6 @@ class TopPlannerApp {
 
     this.updateSpotifyUI();
     this.updateBannerUI();
-  }
-
-  updateBannerUI() {
-    const banner = this.els.updateBanner;
-    if (!banner) return;
-    const u = this.updateState || {};
-    const show = Boolean(
-      u.updateAvailable &&
-      u.latestVersion &&
-      this.dismissedUpdateVersion !== u.latestVersion
-    );
-    banner.classList.toggle('hidden', !show);
-    if (show && this.els.updateBannerLabel) {
-      const sizeStr = u.sizeFormatted ? ` (${u.sizeFormatted})` : '';
-      this.els.updateBannerLabel.textContent = `Piggy v${u.latestVersion} is out!${sizeStr}`;
-    }
-  }
-
-  async checkForUpdatesManual() {
-    if (!window.plannerAPI.updater) return;
-    this.updateState = { ...this.updateState, checking: true, error: null };
-    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
-    const state = await window.plannerAPI.updater.checkNow();
-    this.updateState = state;
-    this.dismissedUpdateVersion = null;
-    this.updateBannerUI();
-    if (this.ui.showingSettings && this.ui.settingsSection === 'data') this.render();
-    if (state.error) {
-      this.showToast(`Update check failed: ${state.error}`);
-    } else if (state.updateAvailable) {
-      this.showToast(`✨ Piggy v${state.latestVersion} is available!`);
-    } else {
-      this.showToast(`✓ You’re on the latest version (v${state.currentVersion})`);
-    }
   }
 
   saveOnly() {

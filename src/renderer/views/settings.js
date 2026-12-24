@@ -1028,35 +1028,46 @@ function renderBehaviorSection(container, app) {
 function renderDataSection(container, app) {
   const { data } = app;
   const u = app.updateState || {};
-  const checkedText = u.checking
-    ? 'Checking for updates…'
-    : u.error
-      ? `Check failed: ${u.error}`
-      : u.updateAvailable
-        ? `✨ Piggy v${u.latestVersion} is ready to download${u.sizeFormatted ? ` (${u.sizeFormatted})` : ''}!`
-        : u.checkedAt
-          ? `Up to date · Checked ${formatRelativeTime(u.checkedAt)}`
-          : 'Checks automatically when Piggy launches';
+  const installLabel = app.getUpdateStageLabel ? app.getUpdateStageLabel(u.installStage) : 'Updating…';
+  const checkedText = u.installing
+    ? `${installLabel} (v${u.latestVersion})`
+    : u.checking
+      ? 'Checking for updates…'
+      : u.error
+        ? `Check failed: ${u.error}`
+        : u.updateAvailable
+          ? (u.canOtaUpdate
+              ? `⚡ Instant update v${u.latestVersion} ready${u.otaSizeFormatted ? ` (${u.otaSizeFormatted})` : ''} — no .dmg needed!`
+              : `✨ Piggy v${u.latestVersion} is ready to download${u.sizeFormatted ? ` (${u.sizeFormatted})` : ''}!`)
+          : u.checkedAt
+            ? `Up to date · Checked ${formatRelativeTime(u.checkedAt)}`
+            : 'Checks automatically when Piggy launches';
 
   container.innerHTML = `
     <div class="section-label" style="margin-top:0;">App Updates</div>
     <div class="settings-group" style="display:flex; flex-direction:column; gap:8px;">
       <div class="settings-row">
         <div style="min-width:0;">
-          <div class="settings-label">Piggy v${escapeHtml(u.currentVersion || '1.0.0')}</div>
+          <div class="settings-label">Piggy v${escapeHtml(u.currentVersion || '1.0.0')}${u.otaActive ? ' <span style="font-size:10px; color:#34d399; font-weight:700;">· ⚡ OTA</span>' : ''}</div>
           <div class="settings-desc">${escapeHtml(checkedText)}</div>
         </div>
-        <button id="btn-check-updates" class="btn btn-sm" ${u.checking ? 'disabled' : ''}>
+        <button id="btn-check-updates" class="btn btn-sm" ${(u.checking || u.installing) ? 'disabled' : ''}>
           ${u.checking ? 'Checking…' : '↻ Check'}
         </button>
       </div>
       ${u.updateAvailable ? `
         <div style="display:flex; gap:6px;">
-          <button id="btn-download-update" class="btn btn-gold btn-sm" style="flex:1.4;">
-            ⬇ Download v${escapeHtml(u.latestVersion)} (.dmg)
-          </button>
-          <button id="btn-update-page" class="btn btn-sm" style="flex:1;">
-            ↗ Release Page
+          ${u.canOtaUpdate ? `
+            <button id="btn-install-ota" class="btn btn-gold btn-sm" style="flex:1.5;" ${u.installing ? 'disabled' : ''}>
+              ${u.installing ? escapeHtml(installLabel) : `⚡ Update & Restart (v${escapeHtml(u.latestVersion)})`}
+            </button>
+          ` : `
+            <button id="btn-download-update" class="btn btn-gold btn-sm" style="flex:1.4;">
+              ⬇ Download v${escapeHtml(u.latestVersion)} (.dmg)
+            </button>
+          `}
+          <button id="btn-update-page" class="btn btn-sm" style="flex:1;" ${u.installing ? 'disabled' : ''}>
+            ↗ Release Notes
           </button>
         </div>
       ` : ''}
@@ -1082,13 +1093,17 @@ function renderDataSection(container, app) {
     app.checkForUpdatesManual();
   });
 
+  container.querySelector('#btn-install-ota')?.addEventListener('click', () => {
+    app.installOtaUpdate();
+  });
+
   container.querySelector('#btn-download-update')?.addEventListener('click', () => {
     window.plannerAPI.openExternal(u.downloadUrl || u.pageUrl || 'https://piggy-planner-cmtwl.web.app');
     app.showToast(`Downloading Piggy v${u.latestVersion}…`);
   });
 
   container.querySelector('#btn-update-page')?.addEventListener('click', () => {
-    window.plannerAPI.openExternal(u.pageUrl || 'https://piggy-planner-cmtwl.web.app');
+    window.plannerAPI.openExternal(u.releaseNotesUrl || u.pageUrl || 'https://piggy-planner-cmtwl.web.app');
   });
 
   container.querySelector('#btn-export').addEventListener('click', async () => {
