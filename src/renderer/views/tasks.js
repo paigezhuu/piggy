@@ -25,6 +25,11 @@ const PRIORITY_COLORS = {
 
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 
+function getEffectiveTaskDate(task) {
+  if (task.recurrence) return task.recurrenceDate || task.dueDate || '';
+  return task.dueDate || '';
+}
+
 export function renderTasksView(container, app) {
   const { data, ui } = app;
   const today = getTodayKey();
@@ -36,11 +41,12 @@ export function renderTasksView(container, app) {
     if (ui.selectedProject !== 'all' && task.projectId !== ui.selectedProject) {
       return false;
     }
+    const effDate = getEffectiveTaskDate(task);
     if (ui.taskFilter === 'today') {
-      return !task.completed && (!task.dueDate || task.dueDate <= today);
+      return !task.completed && (!effDate || effDate <= today);
     }
     if (ui.taskFilter === 'upcoming') {
-      return !task.completed && task.dueDate && task.dueDate > today;
+      return !task.completed && effDate && effDate > today;
     }
     if (ui.taskFilter === 'done') {
       return task.completed;
@@ -51,8 +57,8 @@ export function renderTasksView(container, app) {
   // Sort: incomplete first, overdue/earlier due date first, then priority, then newest
   filtered.sort((a, b) => {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    const dateA = a.dueDate || '9999-99-99';
-    const dateB = b.dueDate || '9999-99-99';
+    const dateA = getEffectiveTaskDate(a) || '9999-99-99';
+    const dateB = getEffectiveTaskDate(b) || '9999-99-99';
     if (dateA !== dateB) return dateA.localeCompare(dateB);
     const pDiff = (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1);
     if (pDiff !== 0) return pDiff;
@@ -85,6 +91,8 @@ export function renderTasksView(container, app) {
   }
 
   const christmasGift = app.getActiveChristmasGift ? app.getActiveChristmasGift() : null;
+  const isQuickRecurring = Boolean(ui.quickRepeat);
+  const isQuickUndated = Boolean(ui.quickNoDue || isQuickRecurring);
 
   container.innerHTML = `
     ${christmasGift && !christmasGift.claimed ? `
@@ -161,15 +169,16 @@ export function renderTasksView(container, app) {
         <button
           type="button"
           id="quick-task-nodue"
-          class="mini-select ${ui.quickNoDue ? 'active-chip-btn' : ''}"
-          title="Toggle whether this task has a due date (no due date earns 30% fewer coins)"
+          class="mini-select ${isQuickUndated ? 'active-chip-btn' : ''}"
+          ${isQuickRecurring ? 'disabled' : ''}
+          title="${isQuickRecurring ? 'Recurring tasks are automatically undated (full 100% coin rate)' : 'Toggle whether this task has a due date (undated one-time tasks earn 25% fewer coins)'}"
         >
-          ${ui.quickNoDue ? '∞ No due' : '📅 Dated'}
+          ${isQuickUndated ? '∞ Undated' : '📅 Dated'}
         </button>
 
         <input
           id="quick-task-due"
-          class="mini-select ${ui.quickNoDue ? 'hidden' : ''}"
+          class="mini-select ${isQuickUndated ? 'hidden' : ''}"
           type="date"
           value="${today}"
           title="Due date"
@@ -177,7 +186,7 @@ export function renderTasksView(container, app) {
 
         <input
           id="quick-task-reminder"
-          class="mini-select ${ui.quickNoDue ? 'hidden' : ''}"
+          class="mini-select ${ui.quickNoDue && !isQuickRecurring ? 'hidden' : ''}"
           type="time"
           title="Optional reminder time"
         />
@@ -241,7 +250,8 @@ export function renderTasksView(container, app) {
         </div>
       ` : filtered.map((task) => {
         const proj = projectsById[task.projectId];
-        const overdue = !task.completed && isOverdue(task.dueDate);
+        const overdue = !task.completed && !task.recurrence && isOverdue(task.dueDate);
+        const nextRecurDate = task.recurrence ? (task.recurrenceDate || task.dueDate || '') : '';
         const expanded = ui.expandedTaskId === task.id;
         const earnedTaskToday = app.getTodayTaskCoinsEarned ? app.getTodayTaskCoinsEarned() : 0;
         const coinCalc = calculateTaskCoins(task, { earnedTaskCoinsToday: earnedTaskToday });
@@ -270,20 +280,22 @@ export function renderTasksView(container, app) {
                       ${escapeHtml(proj.name)}
                     </span>
                   ` : ''}
-                  ${task.dueDate ? `
+                  ${task.recurrence ? `
+                    <span class="meta-tag" title="Recurring task (undated · full 100% coin rate)">
+                      ∞ Undated
+                    </span>
+                    <span class="meta-tag recur-tag" title="Repeats ${escapeHtml(getRecurrenceLabel(task.recurrence, false))}${nextRecurDate && nextRecurDate > today ? ` · Next: ${escapeHtml(formatFriendlyDate(nextRecurDate))}` : ''}">
+                      🔁 ${escapeHtml(getRecurrenceLabel(task.recurrence, true))}
+                    </span>
+                  ` : task.dueDate ? `
                     <span class="meta-tag ${overdue ? 'overdue' : ''}">
                       ${overdue ? '⚠ ' : ''}${escapeHtml(formatFriendlyDate(task.dueDate))}
                     </span>
                   ` : `
-                    <span class="meta-tag" title="No due date (-25% coin rate)">
-                      ∞ No due date
+                    <span class="meta-tag" title="Undated (-25% coin rate)">
+                      ∞ Undated
                     </span>
                   `}
-                  ${task.recurrence ? `
-                    <span class="meta-tag recur-tag" title="Repeats ${escapeHtml(getRecurrenceLabel(task.recurrence, false))}">
-                      🔁 ${escapeHtml(getRecurrenceLabel(task.recurrence, true))}
-                    </span>
-                  ` : ''}
                   ${task.reminderTime ? `
                     <span class="meta-tag" title="Reminder set for ${escapeHtml(task.reminderTime)}">
                       🔔 ${escapeHtml(task.reminderTime)}
@@ -324,24 +336,21 @@ export function renderTasksView(container, app) {
     app.openPiggyStore();
   });
 
-  // Quick Add repeat change: if repeating, ensure dated mode is active
+  // Quick Add repeat change: recurring tasks are automatically undated
   container.querySelector('#quick-task-repeat')?.addEventListener('change', (e) => {
-    const val = e.target.value || '';
-    ui.quickRepeat = val;
-    if (val && ui.quickNoDue) {
-      const titleVal = container.querySelector('#quick-task-input')?.value || '';
-      ui.quickNoDue = false;
-      app.render();
-      const nextInput = container.querySelector('#quick-task-input');
-      if (nextInput) {
-        nextInput.value = titleVal;
-        nextInput.focus();
-      }
+    const titleVal = container.querySelector('#quick-task-input')?.value || '';
+    ui.quickRepeat = e.target.value || '';
+    app.render();
+    const nextInput = container.querySelector('#quick-task-input');
+    if (nextInput) {
+      nextInput.value = titleVal;
+      nextInput.focus();
     }
   });
 
-  // Toggle "No due date" in quick add
+  // Toggle "Undated" in quick add (one-time tasks)
   container.querySelector('#quick-task-nodue')?.addEventListener('click', () => {
+    if (ui.quickRepeat) return;
     const titleVal = container.querySelector('#quick-task-input')?.value || '';
     ui.quickNoDue = !ui.quickNoDue;
     app.render();
@@ -364,10 +373,11 @@ export function renderTasksView(container, app) {
     const priority = container.querySelector('#quick-task-priority').value;
     const recurrence = container.querySelector('#quick-task-repeat')?.value || '';
     const dueDate = recurrence
-      ? (container.querySelector('#quick-task-due')?.value || today)
+      ? ''
       : (ui.quickNoDue ? '' : container.querySelector('#quick-task-due').value);
+    const recurrenceDate = recurrence ? today : '';
     const reminderTime = (ui.quickNoDue && !recurrence) ? '' : container.querySelector('#quick-task-reminder').value;
-    const anchorDate = dueDate ? parseDateKey(dueDate) : null;
+    const anchorDate = recurrence ? parseDateKey(today) : null;
     const newId = uid('task');
 
     const newTask = {
@@ -383,6 +393,7 @@ export function renderTasksView(container, app) {
       projectId,
       dueDate,
       recurrence,
+      recurrenceDate,
       recurrenceSeriesId: recurrence ? newId : '',
       recurrenceAnchorDay: recurrence && anchorDate ? anchorDate.getDate() : null,
       reminderTime,
@@ -520,9 +531,12 @@ export function openTaskEditModal(task, app) {
         <div class="form-field">
           <div style="display:flex; align-items:center; justify-content:space-between;">
             <label>Due Date</label>
-            <button type="button" id="et-clear-due" style="border:none; background:transparent; color:var(--accent); font-size:10.5px; cursor:pointer; padding:0;">No due date</button>
+            <button type="button" id="et-clear-due" class="${task.recurrence ? 'hidden' : ''}" style="border:none; background:transparent; color:var(--accent); font-size:10.5px; cursor:pointer; padding:0;">Undated</button>
           </div>
-          <input id="et-due" class="input" type="date" value="${escapeHtml(task.dueDate || '')}" />
+          <input id="et-due" class="input ${task.recurrence ? 'hidden' : ''}" type="date" value="${escapeHtml(task.recurrence ? '' : (task.dueDate || ''))}" />
+          <div id="et-due-undated" class="input ${task.recurrence ? '' : 'hidden'}" style="display:flex; align-items:center; color:var(--text-muted); font-size:12px;">
+            ∞ Undated (recurring)
+          </div>
         </div>
 
         <div class="form-field">
@@ -554,9 +568,23 @@ export function openTaskEditModal(task, app) {
 
   app.openModal('Edit Task', html, (body) => {
     const form = body.querySelector('#edit-task-form');
+    const dueInput = body.querySelector('#et-due');
+    const dueUndatedBox = body.querySelector('#et-due-undated');
+    const clearDueBtn = body.querySelector('#et-clear-due');
+    const repeatSelect = body.querySelector('#et-repeat');
+
+    const syncDueUI = () => {
+      const isRecur = Boolean(repeatSelect?.value);
+      dueInput?.classList.toggle('hidden', isRecur);
+      clearDueBtn?.classList.toggle('hidden', isRecur);
+      dueUndatedBox?.classList.toggle('hidden', !isRecur);
+      if (isRecur && dueInput) dueInput.value = '';
+    };
+    repeatSelect?.addEventListener('change', syncDueUI);
+
     body.querySelector('#et-title').focus();
-    body.querySelector('#et-clear-due')?.addEventListener('click', () => {
-      body.querySelector('#et-due').value = '';
+    clearDueBtn?.addEventListener('click', () => {
+      if (dueInput) dueInput.value = '';
     });
 
     body.querySelector('#et-cancel').addEventListener('click', () => app.closeModal());
@@ -574,28 +602,28 @@ export function openTaskEditModal(task, app) {
 
       const newNotes = body.querySelector('#et-notes').value;
       const contentChanged = newTitle !== task.title || newNotes !== (task.notes || '');
-      const oldReminder = `${task.dueDate}|${task.reminderTime}`;
+      const oldReminder = `${task.recurrence ? task.recurrenceDate : task.dueDate}|${task.reminderTime}`;
+      const prevDue = task.dueDate || '';
       task.title = newTitle;
       task.notes = newNotes;
       task.projectId = body.querySelector('#et-project').value;
       task.priority = body.querySelector('#et-priority').value;
-      const newRepeat = body.querySelector('#et-repeat')?.value || '';
-      let newDue = body.querySelector('#et-due').value;
-      if (newRepeat && !newDue) {
-        newDue = getTodayKey();
-      }
-      task.dueDate = newDue;
+      const newRepeat = repeatSelect?.value || '';
       task.recurrence = newRepeat;
       if (newRepeat) {
+        task.dueDate = '';
+        task.recurrenceDate = task.recurrenceDate || prevDue || getTodayKey();
         task.recurrenceSeriesId = task.recurrenceSeriesId || task.id;
-        const anchorDate = parseDateKey(newDue);
+        const anchorDate = parseDateKey(task.recurrenceDate);
         task.recurrenceAnchorDay = anchorDate ? anchorDate.getDate() : task.recurrenceAnchorDay || null;
       } else {
+        task.dueDate = dueInput ? dueInput.value : '';
+        task.recurrenceDate = '';
         task.recurrenceSeriesId = '';
         task.recurrenceAnchorDay = null;
       }
       task.reminderTime = body.querySelector('#et-reminder').value;
-      if (`${task.dueDate}|${task.reminderTime}` !== oldReminder) {
+      if (`${task.recurrence ? task.recurrenceDate : task.dueDate}|${task.reminderTime}` !== oldReminder) {
         task.reminded = false;
       }
 

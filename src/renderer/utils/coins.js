@@ -159,7 +159,11 @@ export function calculateTaskCoins(task, options = {}) {
   let daysEarly = 0;
   let earlyLabel = 'On time';
 
-  if (task.dueDate) {
+  if (task.recurrence) {
+    // Recurring tasks are undated by design and always earn full 100% base rate
+    earlyMult = 1.0;
+    earlyLabel = 'Recurring';
+  } else if (task.dueDate) {
     spanDays = Math.max(0, diffDays(task.dueDate, createdKey));
     if (spanDays >= 15) windowMult = 1.45;
     else if (spanDays >= 8) windowMult = 1.3;
@@ -167,11 +171,7 @@ export function calculateTaskCoins(task, options = {}) {
     else if (spanDays >= 2) windowMult = 1.1;
 
     daysEarly = diffDays(task.dueDate, completedDateKey);
-    const isDailyHabit = task.recurrence === 'daily' || task.recurrence === 'weekdays';
-    if (isDailyHabit && daysEarly > 0) {
-      earlyMult = 1.0;
-      earlyLabel = 'Daily habit';
-    } else if (daysEarly >= 7) {
+    if (daysEarly >= 7) {
       earlyMult = 1.35;
       earlyLabel = `${daysEarly}d early (+35%)`;
     } else if (daysEarly >= 4) {
@@ -195,7 +195,7 @@ export function calculateTaskCoins(task, options = {}) {
     }
   } else {
     earlyMult = 0.75;
-    earlyLabel = 'No due date (-25%)';
+    earlyLabel = 'Undated (-25%)';
   }
 
   const fullCoins = Math.max(2, Math.round(base * windowMult * earlyMult));

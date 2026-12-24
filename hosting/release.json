@@ -1,7 +1,7 @@
 {
   "appName": "Piggy",
-  "version": "1.7.0",
-  "tag": "v1.7.0",
+  "version": "1.7.1",
+  "tag": "v1.7.1",
   "platform": "macOS (Apple Silicon · M1/M2/M3/M4)",
   "arch": "arm64",
   "minMacOS": "macOS 12+",
@@ -11,10 +11,10 @@
   "sizeBytes": 133973864,
   "sizeFormatted": "127.8 MB",
   "sha256": "9f2c244fc77ff7f27647b57056429f67a228f517f428484ce81ad3f4ed2260f0",
-  "otaUrl": "https://piggy-planner-cmtwl.web.app/ota/piggy-1.7.0.ota.json.gz",
-  "otaSha256": "44efe6dcbbff3836582f809e74adc93008e78e25102c0727913bed928338d97f",
-  "otaSizeBytes": 143019,
+  "otaUrl": "https://piggy-planner-cmtwl.web.app/ota/piggy-1.7.1.ota.json.gz",
+  "otaSha256": "1b0436d2c11f8e06e9b6d731e96534f59d8b3833202ccf47b11ece74b15a63a7",
+  "otaSizeBytes": 143602,
   "otaSizeFormatted": "140 KB",
   "minShellVersion": "1.7.0",
-  "builtAt": "2026-12-24T19:54:38.265Z"
+  "builtAt": "2026-12-24T20:09:00.656Z"
 }

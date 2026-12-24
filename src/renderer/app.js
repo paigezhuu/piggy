@@ -753,7 +753,10 @@ class TopPlannerApp {
     const today = getTodayKey();
     this.els.headerDate.textContent = formatHeaderDate(new Date());
 
-    const todayTasks = this.data.tasks.filter((t) => !t.dueDate || t.dueDate <= today);
+    const todayTasks = this.data.tasks.filter((t) => {
+      const effDate = t.recurrence ? (t.recurrenceDate || t.dueDate) : t.dueDate;
+      return !effDate || effDate <= today;
+    });
     const doneToday = todayTasks.filter((t) => t.completed).length;
     const pendingAll = this.data.tasks.filter((t) => !t.completed).length;
 
@@ -1095,10 +1098,17 @@ class TopPlannerApp {
     let changed = false;
 
     for (const task of this.data.tasks) {
-      if (task.completed || !task.recurrence) continue;
-      if (task.dueDate && task.dueDate < today) {
+      if (!task.recurrence) continue;
+      // Migrate any recurring task that still has a dueDate -> undated + internal recurrenceDate
+      if (task.dueDate) {
+        if (!task.recurrenceDate) task.recurrenceDate = task.dueDate;
+        task.dueDate = '';
+        changed = true;
+      }
+      if (task.completed) continue;
+      if (task.recurrenceDate && task.recurrenceDate < today) {
         if (task.recurrence === 'daily' || (task.recurrence === 'weekdays' && todayIsWeekday)) {
-          task.dueDate = today;
+          task.recurrenceDate = today;
           task.reminded = false;
           changed = true;
         }
@@ -1119,8 +1129,9 @@ class TopPlannerApp {
       if (existing) return existing;
     }
 
-    const baseDate = completedTask.dueDate && completedTask.dueDate > todayKey
-      ? completedTask.dueDate
+    const prevSched = completedTask.recurrenceDate || completedTask.dueDate || '';
+    const baseDate = prevSched && prevSched > todayKey
+      ? prevSched
       : todayKey;
     const nextDueDate = computeNextRecurrenceDate(
       baseDate,
@@ -1134,7 +1145,7 @@ class TopPlannerApp {
 
     // Avoid creating a duplicate open occurrence for the same series & date
     const alreadyScheduled = this.data.tasks.find(
-      (t) => !t.completed && t.recurrenceSeriesId === seriesId && t.dueDate === nextDueDate
+      (t) => !t.completed && t.recurrenceSeriesId === seriesId && (t.recurrenceDate || t.dueDate) === nextDueDate
     );
     if (alreadyScheduled) {
       completedTask.spawnedNextTaskId = alreadyScheduled.id;
@@ -1155,8 +1166,9 @@ class TopPlannerApp {
       aiEvaluating: false,
       focusedSeconds: 0,
       projectId: completedTask.projectId,
-      dueDate: nextDueDate,
+      dueDate: '',
       recurrence: completedTask.recurrence,
+      recurrenceDate: nextDueDate,
       recurrenceSeriesId: seriesId,
       recurrenceAnchorDay: completedTask.recurrenceAnchorDay || (parseDateKey(baseDate)?.getDate() || null),
       reminderTime: completedTask.reminderTime || '',
@@ -1273,7 +1285,7 @@ class TopPlannerApp {
 
       const nextRecurring = task.recurrence ? this.spawnNextRecurringTask(task, today) : null;
       const nextSuffix = nextRecurring
-        ? ` · 🔁 Next: ${formatFriendlyDate(nextRecurring.dueDate)}`
+        ? ` · 🔁 Next: ${formatFriendlyDate(nextRecurring.recurrenceDate || nextRecurring.dueDate)}`
         : '';
 
       this.saveAndRender();
@@ -1720,7 +1732,7 @@ class TopPlannerApp {
     // 1. Task reminders
     for (const task of this.data.tasks) {
       if (task.completed || task.reminded || !task.reminderTime) continue;
-      const targetDate = task.dueDate || today;
+      const targetDate = (task.recurrence ? (task.recurrenceDate || task.dueDate) : task.dueDate) || today;
       if (targetDate === today && task.reminderTime <= nowHHMM) {
         task.reminded = true;
         changed = true;
