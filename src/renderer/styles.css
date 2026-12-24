@@ -3593,3 +3593,186 @@ textarea, input[type="text"], input[type="search"] {
   background: rgba(239, 68, 68, 0.12);
   border-color: rgba(239, 68, 68, 0.3);
 }
+
+/* ==========================================================================
+   Focus Reward Pill, Recurring Task Tag & Christmas Special Gift
+   ========================================================================== */
+.focus-reward-pill {
+  margin-top: 3px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+}
+
+.meta-tag.recur-tag {
+  color: #a78bfa;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  font-weight: 600;
+}
+
+html[data-theme="light"] .meta-tag.recur-tag {
+  color: #6d28d9;
+  background: rgba(139, 92, 246, 0.12);
+}
+
+html[data-theme="light"] .christmas-banner-text strong {
+  color: #b91c1c;
+}
+
+html[data-theme="light"] .christmas-coin-amount {
+  color: #d97706;
+}
+
+.christmas-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: linear-gradient(115deg, rgba(220, 38, 38, 0.22), rgba(22, 163, 74, 0.22), rgba(251, 191, 36, 0.18));
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+.christmas-banner:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.22);
+}
+
+.christmas-banner-icon {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.christmas-banner-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.christmas-banner-text strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.christmas-banner-text span {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.christmas-banner-cta {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #1c1917;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  flex-shrink: 0;
+}
+
+.christmas-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 6px 4px 2px;
+}
+
+.christmas-sparkles {
+  font-size: 16px;
+  letter-spacing: 0.22em;
+}
+
+.christmas-piggy-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 136px;
+  height: 118px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.22), rgba(220, 38, 38, 0.14) 58%, rgba(22, 163, 74, 0.12));
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.christmas-headline {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #f87171, #fde047, #4ade80);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.christmas-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 260px;
+  line-height: 1.45;
+}
+
+.christmas-coin-box {
+  width: 100%;
+  padding: 10px 12px;
+  margin: 4px 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(220, 38, 38, 0.12));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.christmas-coin-amount {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: -0.02em;
+}
+
+.christmas-coin-note {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.christmas-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.btn-christmas {
+  width: 100%;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  background: linear-gradient(135deg, #dc2626, #16a34a);
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.3);
+}
+
+.btn-christmas:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}

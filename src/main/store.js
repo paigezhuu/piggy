@@ -114,6 +114,7 @@ function createDefaultData() {
       lastActiveDate: '',
       dailyEarnedByDate: {},
       dailyTaskCoinsByDate: {},
+      claimedHolidayGifts: {},
       unlockedItems: ['color_pink'],
       itemCounts: { color_pink: 1 },
       duplicateSellPrices: {},
@@ -220,6 +221,9 @@ function mergeWithDefaults(parsed) {
       ...(parsed.gamification || {}),
       dailyEarnedByDate: (parsed.gamification && parsed.gamification.dailyEarnedByDate) || {},
       dailyTaskCoinsByDate: (parsed.gamification && parsed.gamification.dailyTaskCoinsByDate) || {},
+      claimedHolidayGifts: (parsed.gamification && parsed.gamification.claimedHolidayGifts && typeof parsed.gamification.claimedHolidayGifts === 'object')
+        ? parsed.gamification.claimedHolidayGifts
+        : {},
       unlockedItems: Array.isArray(parsed.gamification && parsed.gamification.unlockedItems)
         ? parsed.gamification.unlockedItems
         : defaults.gamification.unlockedItems,
@@ -264,7 +268,14 @@ function mergeWithDefaults(parsed) {
       ...(parsed.settings || {}),
       pomodoro: {
         ...defaults.settings.pomodoro,
-        ...((parsed.settings && parsed.settings.pomodoro) || {})
+        ...((parsed.settings && parsed.settings.pomodoro) || {}),
+        focus: Math.max(
+          5,
+          Math.min(
+            120,
+            Math.round(Number(parsed.settings?.pomodoro?.focus) || defaults.settings.pomodoro.focus)
+          )
+        )
       },
       focusBlocker: {
         ...defaults.settings.focusBlocker,

@@ -17,6 +17,73 @@ export function shiftDateKey(key, deltaDays) {
   return getTodayKey(d);
 }
 
+export const RECURRENCE_OPTIONS = [
+  { value: '', label: 'Does not repeat', short: 'Once' },
+  { value: 'daily', label: 'Daily', short: 'Daily' },
+  { value: 'weekdays', label: 'Weekdays (Mon–Fri)', short: 'Weekdays' },
+  { value: 'weekly', label: 'Weekly', short: 'Weekly' },
+  { value: 'biweekly', label: 'Every 2 weeks', short: 'Every 2 wks' },
+  { value: 'monthly', label: 'Monthly', short: 'Monthly' },
+  { value: 'yearly', label: 'Yearly', short: 'Yearly' }
+];
+
+const RECURRENCE_BY_VALUE = Object.fromEntries(RECURRENCE_OPTIONS.map((o) => [o.value, o]));
+
+export function getRecurrenceLabel(recurrence, compact = true) {
+  const meta = RECURRENCE_BY_VALUE[recurrence || ''];
+  if (!meta || !meta.value) return '';
+  return compact ? meta.short : meta.label;
+}
+
+export function isWeekdayDateKey(dateKey) {
+  const d = parseDateKey(dateKey);
+  if (!d) return true;
+  const dow = d.getDay();
+  return dow >= 1 && dow <= 5;
+}
+
+/**
+ * Computes the next scheduled YYYY-MM-DD date for a recurring task.
+ * Preserves anchorDay for monthly/yearly recurrences (e.g. Jan 31 -> Feb 28 -> Mar 31).
+ */
+export function computeNextRecurrenceDate(baseDateKey, recurrence, anchorDay = null) {
+  if (!recurrence || !RECURRENCE_BY_VALUE[recurrence]) return '';
+  const base = parseDateKey(baseDateKey) || new Date();
+  const desiredDay = Number(anchorDay) || base.getDate();
+
+  if (recurrence === 'daily') {
+    return shiftDateKey(getTodayKey(base), 1);
+  }
+  if (recurrence === 'weekdays') {
+    const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1);
+    while (next.getDay() === 0 || next.getDay() === 6) {
+      next.setDate(next.getDate() + 1);
+    }
+    return getTodayKey(next);
+  }
+  if (recurrence === 'weekly') {
+    return shiftDateKey(getTodayKey(base), 7);
+  }
+  if (recurrence === 'biweekly') {
+    return shiftDateKey(getTodayKey(base), 14);
+  }
+  if (recurrence === 'monthly') {
+    const targetYear = base.getFullYear() + Math.floor((base.getMonth() + 1) / 12);
+    const targetMonth = (base.getMonth() + 1) % 12;
+    const lastDayOfMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const clampedDay = Math.min(desiredDay, lastDayOfMonth);
+    return getTodayKey(new Date(targetYear, targetMonth, clampedDay));
+  }
+  if (recurrence === 'yearly') {
+    const targetYear = base.getFullYear() + 1;
+    const targetMonth = base.getMonth();
+    const lastDayOfMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const clampedDay = Math.min(desiredDay, lastDayOfMonth);
+    return getTodayKey(new Date(targetYear, targetMonth, clampedDay));
+  }
+  return '';
+}
+
 export function formatHeaderDate(date = new Date()) {
   return date.toLocaleDateString('en-US', {
     weekday: 'short',

@@ -3,7 +3,10 @@ import {
   formatFriendlyDate,
   isOverdue,
   uid,
-  escapeHtml
+  escapeHtml,
+  parseDateKey,
+  RECURRENCE_OPTIONS,
+  getRecurrenceLabel
 } from '../utils/dates.js';
 import {
   calculateTaskCoins,
@@ -81,7 +84,20 @@ export function renderTasksView(container, app) {
     piggyLine = 'You have enough coins to open a Mystery Pack!';
   }
 
+  const christmasGift = app.getActiveChristmasGift ? app.getActiveChristmasGift() : null;
+
   container.innerHTML = `
+    ${christmasGift && !christmasGift.claimed ? `
+      <button type="button" id="btn-christmas-gift-banner" class="christmas-banner">
+        <span class="christmas-banner-icon">🎄</span>
+        <span class="christmas-banner-text">
+          <strong>Merry Christmas!</strong>
+          <span>Tap to redeem your free +${christmasGift.coins}🪙 gift</span>
+        </span>
+        <span class="christmas-banner-cta">🎁 Claim</span>
+      </button>
+    ` : ''}
+
     <!-- Pig Companion Banner (Home Page) -->
     <div class="piggy-home-banner">
       <div class="piggy-home-art" id="home-piggy-click" title="Open Pig Shop & Wardrobe">
@@ -128,6 +144,14 @@ export function renderTasksView(container, app) {
           <option value="high">🔴 High</option>
           <option value="medium" selected>🟡 Medium</option>
           <option value="low">🔵 Low</option>
+        </select>
+
+        <select id="quick-task-repeat" class="mini-select" title="Repeat schedule (Daily, Weekly, Monthly, etc.)">
+          ${RECURRENCE_OPTIONS.map((opt) => `
+            <option value="${opt.value}" ${(ui.quickRepeat || '') === opt.value ? 'selected' : ''}>
+              ${opt.value ? `🔁 ${opt.short}` : 'Once'}
+            </option>
+          `).join('')}
         </select>
 
         <span class="mini-select ai-auto-pill" title="AI automatically scores each task’s coin value based on real effort">
@@ -255,6 +279,11 @@ export function renderTasksView(container, app) {
                       ∞ No due date
                     </span>
                   `}
+                  ${task.recurrence ? `
+                    <span class="meta-tag recur-tag" title="Repeats ${escapeHtml(getRecurrenceLabel(task.recurrence, false))}">
+                      🔁 ${escapeHtml(getRecurrenceLabel(task.recurrence, true))}
+                    </span>
+                  ` : ''}
                   ${task.reminderTime ? `
                     <span class="meta-tag" title="Reminder set for ${escapeHtml(task.reminderTime)}">
                       🔔 ${escapeHtml(task.reminderTime)}
@@ -282,12 +311,33 @@ export function renderTasksView(container, app) {
     </div>
   `;
 
+  // Christmas Special banner -> open redeem popup
+  container.querySelector('#btn-christmas-gift-banner')?.addEventListener('click', () => {
+    app.maybeShowChristmasGiftPopup(true);
+  });
+
   // Piggy home banner -> open Reward Store
   container.querySelector('#btn-open-store-home')?.addEventListener('click', () => {
     app.openPiggyStore();
   });
   container.querySelector('#home-piggy-click')?.addEventListener('click', () => {
     app.openPiggyStore();
+  });
+
+  // Quick Add repeat change: if repeating, ensure dated mode is active
+  container.querySelector('#quick-task-repeat')?.addEventListener('change', (e) => {
+    const val = e.target.value || '';
+    ui.quickRepeat = val;
+    if (val && ui.quickNoDue) {
+      const titleVal = container.querySelector('#quick-task-input')?.value || '';
+      ui.quickNoDue = false;
+      app.render();
+      const nextInput = container.querySelector('#quick-task-input');
+      if (nextInput) {
+        nextInput.value = titleVal;
+        nextInput.focus();
+      }
+    }
   });
 
   // Toggle "No due date" in quick add
@@ -312,11 +362,16 @@ export function renderTasksView(container, app) {
 
     const projectId = container.querySelector('#quick-task-project').value;
     const priority = container.querySelector('#quick-task-priority').value;
-    const dueDate = ui.quickNoDue ? '' : container.querySelector('#quick-task-due').value;
-    const reminderTime = ui.quickNoDue ? '' : container.querySelector('#quick-task-reminder').value;
+    const recurrence = container.querySelector('#quick-task-repeat')?.value || '';
+    const dueDate = recurrence
+      ? (container.querySelector('#quick-task-due')?.value || today)
+      : (ui.quickNoDue ? '' : container.querySelector('#quick-task-due').value);
+    const reminderTime = (ui.quickNoDue && !recurrence) ? '' : container.querySelector('#quick-task-reminder').value;
+    const anchorDate = dueDate ? parseDateKey(dueDate) : null;
+    const newId = uid('task');
 
     const newTask = {
-      id: uid('task'),
+      id: newId,
       title,
       notes: '',
       priority,
@@ -327,6 +382,9 @@ export function renderTasksView(container, app) {
       focusedSeconds: 0,
       projectId,
       dueDate,
+      recurrence,
+      recurrenceSeriesId: recurrence ? newId : '',
+      recurrenceAnchorDay: recurrence && anchorDate ? anchorDate.getDate() : null,
       reminderTime,
       reminded: false,
       completed: false,
@@ -334,10 +392,15 @@ export function renderTasksView(container, app) {
       createdAt: Date.now()
     };
 
+    ui.quickRepeat = '';
     data.tasks.unshift(newTask);
     app.saveAndRender();
     app.evaluateTaskWithAI(newTask);
-    app.showToast('Task added · AI scoring coins…');
+    app.showToast(
+      recurrence
+        ? `🔁 ${getRecurrenceLabel(recurrence, true)} task added · AI scoring coins…`
+        : 'Task added · AI scoring coins…'
+    );
     const nextInput = container.querySelector('#quick-task-input');
     if (nextInput) nextInput.focus();
   });
@@ -468,6 +531,17 @@ export function openTaskEditModal(task, app) {
         </div>
       </div>
 
+      <div class="form-field">
+        <label>🔁 Repeat</label>
+        <select id="et-repeat" class="select">
+          ${RECURRENCE_OPTIONS.map((opt) => `
+            <option value="${opt.value}" ${(task.recurrence || '') === opt.value ? 'selected' : ''}>
+              ${escapeHtml(opt.label)}
+            </option>
+          `).join('')}
+        </select>
+      </div>
+
       <div class="modal-footer">
         <button type="button" id="et-delete" class="btn btn-danger">Delete</button>
         <div style="display:flex; gap:6px;">
@@ -505,7 +579,21 @@ export function openTaskEditModal(task, app) {
       task.notes = newNotes;
       task.projectId = body.querySelector('#et-project').value;
       task.priority = body.querySelector('#et-priority').value;
-      task.dueDate = body.querySelector('#et-due').value;
+      const newRepeat = body.querySelector('#et-repeat')?.value || '';
+      let newDue = body.querySelector('#et-due').value;
+      if (newRepeat && !newDue) {
+        newDue = getTodayKey();
+      }
+      task.dueDate = newDue;
+      task.recurrence = newRepeat;
+      if (newRepeat) {
+        task.recurrenceSeriesId = task.recurrenceSeriesId || task.id;
+        const anchorDate = parseDateKey(newDue);
+        task.recurrenceAnchorDay = anchorDate ? anchorDate.getDate() : task.recurrenceAnchorDay || null;
+      } else {
+        task.recurrenceSeriesId = '';
+        task.recurrenceAnchorDay = null;
+      }
       task.reminderTime = body.querySelector('#et-reminder').value;
       if (`${task.dueDate}|${task.reminderTime}` !== oldReminder) {
         task.reminded = false;

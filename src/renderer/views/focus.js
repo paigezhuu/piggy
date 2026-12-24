@@ -3,6 +3,7 @@ import {
   getTodayKey,
   escapeHtml
 } from '../utils/dates.js';
+import { clampFocusMinutes, calculateFocusCoins } from '../utils/coins.js';
 
 const MODE_LABELS = {
   focus: 'Focus Session',
@@ -13,6 +14,7 @@ const MODE_LABELS = {
 export function renderFocusView(container, app) {
   const { data, timer } = app;
   const pomo = data.settings.pomodoro;
+  pomo.focus = clampFocusMinutes(pomo.focus);
   const fb = data.settings.focusBlocker || {
     enabled: true,
     silenceNotifications: true,
@@ -33,6 +35,8 @@ export function renderFocusView(container, app) {
   const minutesToday = (data.focusStats.minutesByDate && data.focusStats.minutesByDate[today]) || 0;
 
   const totalSecs = timer.totalSeconds || pomo.focus * 60;
+  const sessionFocusMins = Math.round(totalSecs / 60);
+  const sessionFocusCoins = timer.mode === 'focus' ? calculateFocusCoins(sessionFocusMins) : 0;
   const remainingSecs = timer.remainingSeconds;
   const progress = Math.max(0, Math.min(1, 1 - remainingSecs / totalSecs));
   const radius = 84;
@@ -82,6 +86,9 @@ export function renderFocusView(container, app) {
         <div class="ring-center">
           <div id="focus-digits" class="timer-digits">${formatCountdown(remainingSecs)}</div>
           <div class="timer-mode-label">${MODE_LABELS[timer.mode]}</div>
+          ${timer.mode === 'focus' && sessionFocusCoins > 0 ? `
+            <div class="focus-reward-pill" title="Scales linearly: 15🪙 per 25m focus (min 5m)">+${sessionFocusCoins}🪙</div>
+          ` : ''}
           <div class="cycle-dots" title="${completedInCycle}/${cyclesGoal} focus sessions in current cycle">
             ${Array.from({ length: cyclesGoal }, (_, idx) => `
               <span class="cycle-dot ${idx < completedInCycle ? 'filled' : ''}"></span>

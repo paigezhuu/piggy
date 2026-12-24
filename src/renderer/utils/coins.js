@@ -1,5 +1,26 @@
 import { getTodayKey, parseDateKey } from './dates.js';
 
+export const MIN_FOCUS_MINUTES = 5;
+export const MAX_FOCUS_MINUTES = 120;
+export const FOCUS_COINS_PER_25M = 15;
+
+export function clampFocusMinutes(minutes) {
+  const n = Math.round(Number(minutes));
+  if (!Number.isFinite(n)) return 25;
+  return Math.max(MIN_FOCUS_MINUTES, Math.min(MAX_FOCUS_MINUTES, n));
+}
+
+/**
+ * Linear Pomodoro coin reward: 15 coins per 25 minutes (0.6 coins/min).
+ * 5m -> 3c, 10m -> 6c, 15m -> 9c, 25m -> 15c, 50m -> 30c, 60m -> 36c.
+ * Sessions under 5 minutes earn 0 coins.
+ */
+export function calculateFocusCoins(minutes) {
+  const mins = Number(minutes) || 0;
+  if (mins < MIN_FOCUS_MINUTES) return 0;
+  return Math.max(3, Math.round((mins / 25) * FOCUS_COINS_PER_25M));
+}
+
 export const DIFFICULTY_META = {
   spam: { label: 'Flagged', base: 0, minMinutes: 0, minFocusMinutes: 0, icon: '🚫' },
   trivial: { label: 'Tiny', base: 5, minMinutes: 0, minFocusMinutes: 0, icon: '🫧' },
@@ -146,7 +167,11 @@ export function calculateTaskCoins(task, options = {}) {
     else if (spanDays >= 2) windowMult = 1.1;
 
     daysEarly = diffDays(task.dueDate, completedDateKey);
-    if (daysEarly >= 7) {
+    const isDailyHabit = task.recurrence === 'daily' || task.recurrence === 'weekdays';
+    if (isDailyHabit && daysEarly > 0) {
+      earlyMult = 1.0;
+      earlyLabel = 'Daily habit';
+    } else if (daysEarly >= 7) {
       earlyMult = 1.35;
       earlyLabel = `${daysEarly}d early (+35%)`;
     } else if (daysEarly >= 4) {

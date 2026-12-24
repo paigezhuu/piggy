@@ -10,6 +10,7 @@ const {
   linkWithCredential,
   EmailAuthProvider,
   updateProfile,
+  deleteUser,
   signOut,
   onAuthStateChanged
 } = require('firebase/auth');
@@ -20,6 +21,7 @@ const {
   setDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
   serverTimestamp
 } = require('firebase/firestore');
 const {
@@ -65,6 +67,25 @@ function clampInt(val, min, max) {
 function sanitizeString(val, maxLen, fallback = '') {
   const cleaned = String(val == null ? '' : val).trim().slice(0, maxLen);
   return cleaned || fallback;
+}
+
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]{2,24}$/;
+
+function normalizeUsername(raw) {
+  const cleaned = String(raw == null ? '' : raw).trim().replace(/^@+/, '');
+  if (!cleaned) {
+    return { ok: true, username: '', usernameLower: '' };
+  }
+  if (cleaned.length < 2 || cleaned.length > 24) {
+    return { ok: false, error: 'Username must be between 2 and 24 characters.' };
+  }
+  if (!USERNAME_REGEX.test(cleaned)) {
+    return {
+      ok: false,
+      error: 'Username can only contain letters, numbers, dots (.), underscores (_), or hyphens (-).'
+    };
+  }
+  return { ok: true, username: cleaned, usernameLower: cleaned.toLowerCase() };
 }
 
 function sanitizeEquipped(equipped) {
@@ -291,6 +312,92 @@ class FirebaseSyncService {
     return null;
   }
 
+  async claimOrReleaseUsername(newRawName, oldRawName = '') {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false, error: 'Not signed in.' };
+
+    const next = normalizeUsername(newRawName);
+    if (!next.ok) return { ok: false, error: next.error };
+
+    const prev = normalizeUsername(oldRawName);
+    const oldLower = prev.ok ? prev.usernameLower : '';
+    const newLower = next.usernameLower;
+
+    if (!newLower && !oldLower) {
+      return { ok: true, username: '' };
+    }
+
+    try {
+      await runTransaction(this.db, async (tx) => {
+        const newRef = newLower ? doc(this.db, 'usernames', newLower) : null;
+        const oldRef = oldLower && oldLower !== newLower ? doc(this.db, 'usernames', oldLower) : null;
+
+        // Firestore transactions require all reads before any writes
+        const newSnap = newRef ? await tx.get(newRef) : null;
+        const oldSnap = oldRef ? await tx.get(oldRef) : null;
+
+        if (newRef) {
+          if (newSnap.exists() && newSnap.data()?.uid !== u.uid) {
+            const takenErr = new Error(`Username "@${next.username}" is already taken. Please pick another.`);
+            takenErr.code = 'piggy/username-taken';
+            throw takenErr;
+          }
+          tx.set(newRef, {
+            uid: u.uid,
+            username: next.username,
+            usernameLower: newLower,
+            updatedAt: serverTimestamp()
+          });
+        }
+
+        if (oldRef && oldSnap && oldSnap.exists() && oldSnap.data()?.uid === u.uid) {
+          tx.delete(oldRef);
+        }
+      });
+
+      return { ok: true, username: next.username };
+    } catch (err) {
+      if (err && err.code === 'piggy/username-taken') {
+        return { ok: false, code: 'piggy/username-taken', error: err.message };
+      }
+      if (err && err.code === 'permission-denied' && next.username) {
+        return {
+          ok: false,
+          code: 'piggy/username-taken',
+          error: `Username "@${next.username}" is already taken. Please pick another.`
+        };
+      }
+      return { ok: false, error: formatAuthError(err) };
+    }
+  }
+
+  async ensureExistingUsernameReserved(rawName) {
+    const u = this.auth.currentUser;
+    if (!u) return { ok: false };
+    const parsed = normalizeUsername(rawName);
+    if (!parsed.ok || !parsed.usernameLower) return { ok: true, username: '' };
+
+    try {
+      const ref = doc(this.db, 'usernames', parsed.usernameLower);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        if (snap.data()?.uid === u.uid) {
+          return { ok: true, username: parsed.username };
+        }
+        return { ok: false, taken: true };
+      }
+      await setDoc(ref, {
+        uid: u.uid,
+        username: parsed.username,
+        usernameLower: parsed.usernameLower,
+        updatedAt: serverTimestamp()
+      });
+      return { ok: true, username: parsed.username };
+    } catch (_) {
+      return { ok: false };
+    }
+  }
+
   async ensureUserProfileDoc(plannerData, overrides = {}) {
     const u = this.auth.currentUser;
     if (!u) throw new Error('Not signed in.');
@@ -300,12 +407,20 @@ class FirebaseSyncService {
 
     const g = (plannerData && plannerData.gamification) || {};
     const piggyName = sanitizeString(overrides.piggyName || g.piggyName, 24, 'Piggie');
-    const fallbackName = u.displayName || this.meta.displayName || (u.email ? u.email.split('@')[0] : '');
-    const displayName = sanitizeString(
+    const fallbackName = u.displayName || this.meta.displayName || '';
+    let displayName = sanitizeString(
       overrides.displayName !== undefined ? overrides.displayName : fallbackName,
       32,
       ''
     );
+    if (displayName) {
+      const reserved = await this.ensureExistingUsernameReserved(displayName);
+      if (reserved.taken) {
+        // Another user already owns this legacy username — clear it so sync stays healthy
+        displayName = '';
+        await updateProfile(u, { displayName: '' }).catch(() => {});
+      }
+    }
     const leaderboardOptIn =
       typeof overrides.leaderboardOptIn === 'boolean'
         ? overrides.leaderboardOptIn
@@ -353,14 +468,34 @@ class FirebaseSyncService {
 
   async signUpEmail({ email, password, displayName = '' }, plannerData) {
     this.lastError = null;
+    const parsedName = normalizeUsername(displayName);
+    if (!parsedName.ok) {
+      this.lastError = parsedName.error;
+      return { ok: false, error: parsedName.error };
+    }
+    if (!parsedName.username) {
+      const msg = 'Please choose a unique username (2–24 characters).';
+      this.lastError = msg;
+      return { ok: false, error: msg };
+    }
+
+    let createdUser = null;
     try {
       const cleanEmail = String(email || '').trim();
       const cred = await createUserWithEmailAndPassword(this.auth, cleanEmail, String(password || ''));
-      const cleanName = sanitizeString(displayName, 32, '');
-      if (cleanName) {
-        await updateProfile(cred.user, { displayName: cleanName });
+      createdUser = cred.user;
+
+      const claimRes = await this.claimOrReleaseUsername(parsedName.username, '');
+      if (!claimRes.ok) {
+        // Roll back the just-created Auth user so the email isn't left stranded
+        await deleteUser(createdUser).catch(() => signOut(this.auth).catch(() => {}));
+        this.lastError = claimRes.error;
+        this.emitStatus();
+        return { ok: false, error: claimRes.error };
       }
-      await this.ensureUserProfileDoc(plannerData, { displayName: cleanName });
+
+      await updateProfile(cred.user, { displayName: parsedName.username });
+      await this.ensureUserProfileDoc(plannerData, { displayName: parsedName.username });
       this.emitStatus();
       return { ok: true, status: this.getStatus() };
     } catch (err) {
@@ -391,21 +526,44 @@ class FirebaseSyncService {
     if (!u || !u.isAnonymous) {
       return { ok: false, error: 'You are not currently in Guest mode.' };
     }
+
+    const parsedName = normalizeUsername(displayName);
+    if (!parsedName.ok) {
+      this.lastError = parsedName.error;
+      return { ok: false, error: parsedName.error };
+    }
+
+    const prevName = u.displayName || this.meta.displayName || '';
+    const targetName = parsedName.username || prevName;
+    let newlyClaimed = false;
+
     try {
+      if (parsedName.username && parsedName.username.toLowerCase() !== prevName.toLowerCase()) {
+        const claimRes = await this.claimOrReleaseUsername(parsedName.username, prevName);
+        if (!claimRes.ok) {
+          this.lastError = claimRes.error;
+          return { ok: false, error: claimRes.error };
+        }
+        newlyClaimed = true;
+      }
+
       const cleanEmail = String(email || '').trim();
       const credential = EmailAuthProvider.credential(cleanEmail, String(password || ''));
       const res = await linkWithCredential(u, credential);
-      const cleanName = sanitizeString(displayName, 32, '');
-      if (cleanName) {
-        await updateProfile(res.user, { displayName: cleanName });
+      if (targetName) {
+        await updateProfile(res.user, { displayName: targetName });
       }
-      await this.ensureUserProfileDoc(plannerData, { displayName: cleanName });
+      await this.ensureUserProfileDoc(plannerData, { displayName: targetName });
       if (this.meta.leaderboardOptIn !== false && plannerData) {
         await this.publishLeaderboardEntry(plannerData);
       }
       this.emitStatus();
       return { ok: true, status: this.getStatus() };
     } catch (err) {
+      if (newlyClaimed) {
+        // Restore previous username reservation if email linking failed
+        await this.claimOrReleaseUsername(prevName, parsedName.username).catch(() => {});
+      }
       this.lastError = formatAuthError(err);
       this.emitStatus();
       return { ok: false, error: this.lastError };
@@ -433,9 +591,23 @@ class FirebaseSyncService {
     if (!u) return { ok: false, error: 'Sign in first to update cloud preferences.' };
     this.lastError = null;
     try {
-      const cleanName = displayName !== undefined ? sanitizeString(displayName, 32, '') : undefined;
-      if (cleanName !== undefined && cleanName !== (u.displayName || '')) {
-        await updateProfile(u, { displayName: cleanName });
+      let cleanName = undefined;
+      if (displayName !== undefined) {
+        const parsedName = normalizeUsername(displayName);
+        if (!parsedName.ok) {
+          this.lastError = parsedName.error;
+          return { ok: false, error: parsedName.error };
+        }
+        const prevName = u.displayName || this.meta.displayName || '';
+        const claimRes = await this.claimOrReleaseUsername(parsedName.username, prevName);
+        if (!claimRes.ok) {
+          this.lastError = claimRes.error;
+          return { ok: false, error: claimRes.error };
+        }
+        cleanName = claimRes.username;
+        if (cleanName !== (u.displayName || '')) {
+          await updateProfile(u, { displayName: cleanName });
+        }
       }
       await this.ensureUserProfileDoc(plannerData, {
         ...(cleanName !== undefined ? { displayName: cleanName } : {}),
@@ -725,5 +897,6 @@ class FirebaseSyncService {
 
 module.exports = {
   FirebaseSyncService,
-  getLevelInfo
+  getLevelInfo,
+  normalizeUsername
 };

@@ -3,11 +3,15 @@ import {
   shiftDateKey,
   parseDateKey,
   formatHeaderDate,
+  formatFriendlyDate,
   formatCountdown,
   minutesToTimeStr,
   hexToRgba,
   escapeHtml,
-  uid
+  uid,
+  computeNextRecurrenceDate,
+  isWeekdayDateKey,
+  getRecurrenceLabel
 } from './utils/dates.js';
 import { playChime } from './utils/sound.js';
 import { renderTasksView } from './views/tasks.js';
@@ -17,7 +21,13 @@ import { renderNotesView } from './views/notes.js';
 import { renderSettingsView } from './views/settings.js';
 import { renderPiggyView } from './views/piggy.js';
 import { renderBudgetView } from './views/budget.js';
-import { calculateTaskCoins } from './utils/coins.js';
+import {
+  calculateTaskCoins,
+  clampFocusMinutes,
+  calculateFocusCoins,
+  MIN_FOCUS_MINUTES
+} from './utils/coins.js';
+import { renderPigSVG } from './utils/pigCostumes.js';
 
 const SHORTCUT_DISPLAY = {
   'CommandOrControl+Shift+P': '⌘⇧P',
@@ -85,6 +95,8 @@ class TopPlannerApp {
     this.heldNotifications = [];
     this.wasFocusSilencing = false;
     this.cloudSyncTimer = null;
+    this.christmasPopupDismissedThisSession = false;
+    this.christmasPopupOpen = false;
 
     this.cloud = {
       status: {
@@ -208,6 +220,7 @@ class TopPlannerApp {
     this.timer.totalSeconds = this.getModeDurationSeconds('focus');
     this.timer.remainingSeconds = this.timer.totalSeconds;
 
+    this.rollOverRecurringTasks(false);
     this.applyTheme();
     this.bindEvents();
     this.bindIPC();
@@ -220,8 +233,9 @@ class TopPlannerApp {
       this.syncGoogleCalendar(true);
     }
     if (this.cloud.status?.signedIn) {
-      this.runCloudSmartSync(true);
+      await this.runCloudSmartSync(true);
     }
+    this.maybeShowChristmasGiftPopup(false);
   }
 
   hasLiveGoogleSync() {
@@ -380,6 +394,7 @@ class TopPlannerApp {
         }
       } catch (_) {}
 
+      this.rollOverRecurringTasks(true);
       this.updateHeader();
       if (this.hasLiveGoogleSync() && Date.now() - this.gcal.lastSynced > 60_000) {
         this.syncGoogleCalendar(true);
@@ -387,6 +402,7 @@ class TopPlannerApp {
       if (!this.ui.showingSettings) {
         this.render();
       }
+      this.maybeShowChristmasGiftPopup(false);
     });
 
     window.plannerAPI.spotify.onState((state) => {
@@ -858,6 +874,7 @@ class TopPlannerApp {
       if (res.action === 'pulled' && res.data) {
         this.data = res.data;
         this.data.cloudUpdatedAt = res.updatedAt || Date.now();
+        this.rollOverRecurringTasks(false);
         this.applyTheme();
         this.render();
         if (!silent) this.showToast('☁️ Pulled latest backup from cloud');
@@ -865,6 +882,7 @@ class TopPlannerApp {
         if (!silent) this.showToast('☁️ Synced to Firebase');
         if (this.ui.showingSettings && this.ui.settingsSection === 'cloud') this.render();
       }
+      this.maybeShowChristmasGiftPopup(false);
     } else if (!silent) {
       this.showToast(res?.error || 'Cloud sync failed');
     }
@@ -943,6 +961,180 @@ class TopPlannerApp {
       this.cloud.leaderboard.error = (res && res.error) || 'Could not load leaderboard.';
     }
     if (this.ui.showingPiggyStore && this.ui.piggyShopTab === 'leaderboard') this.render();
+  }
+
+  // =========================================================================
+  // Holiday Specials (Christmas 100-Coin Gift on Dec 25)
+  // =========================================================================
+  getActiveChristmasGift(now = new Date()) {
+    if (now.getMonth() !== 11 || now.getDate() !== 25) return null;
+    const year = now.getFullYear();
+    const key = `christmas-${year}`;
+    const claimedMap = this.data?.gamification?.claimedHolidayGifts || {};
+    return {
+      key,
+      year,
+      coins: 100,
+      claimed: Boolean(claimedMap[key])
+    };
+  }
+
+  maybeShowChristmasGiftPopup(force = false) {
+    if (!this.data || !this.data.gamification) return false;
+    const gift = this.getActiveChristmasGift();
+    if (!gift || gift.claimed) return false;
+    if (!force && (this.christmasPopupDismissedThisSession || this.christmasPopupOpen)) return false;
+    if (!force && !this.els.modalBackdrop.classList.contains('hidden')) return false;
+
+    const g = this.data.gamification;
+    const piggyName = g.piggyName || 'Piggie';
+    this.christmasPopupOpen = true;
+
+    const html = `
+      <div class="christmas-modal">
+        <div class="christmas-sparkles" aria-hidden="true">❄️ ✨ 🎄 ✨ ❄️</div>
+        <div class="christmas-piggy-stage">
+          ${renderPigSVG('celebrate', g.equipped, 118, 104)}
+        </div>
+        <div class="christmas-headline">Merry Christmas!</div>
+        <div class="christmas-sub">
+          ${escapeHtml(piggyName)} wrapped a special Christmas gift just for you today!
+        </div>
+        <div class="christmas-coin-box">
+          <span class="christmas-coin-amount">+${gift.coins} 🪙</span>
+          <span class="christmas-coin-note">Bonus coins · Does not count toward your daily task cap</span>
+        </div>
+        <div class="christmas-actions">
+          <button type="button" id="btn-redeem-christmas-gift" class="btn btn-christmas">
+            🎁 Redeem ${gift.coins} Coins
+          </button>
+          <button type="button" id="btn-christmas-later" class="btn btn-sm" style="opacity:0.8;">
+            Maybe later
+          </button>
+        </div>
+      </div>
+    `;
+
+    this.openModal('🎄 Christmas Special Gift', html, (body) => {
+      body.querySelector('#btn-redeem-christmas-gift')?.addEventListener('click', () => {
+        this.redeemChristmasGift(gift.key, gift.coins);
+      });
+      body.querySelector('#btn-christmas-later')?.addEventListener('click', () => {
+        this.christmasPopupDismissedThisSession = true;
+        this.closeModal();
+      });
+    });
+    return true;
+  }
+
+  redeemChristmasGift(giftKey, coins = 100) {
+    const g = this.data?.gamification;
+    if (!g) return false;
+    g.claimedHolidayGifts = g.claimedHolidayGifts || {};
+    if (g.claimedHolidayGifts[giftKey]) {
+      this.closeModal();
+      this.showToast('🎄 You already redeemed this year’s Christmas gift!');
+      return false;
+    }
+
+    g.claimedHolidayGifts[giftKey] = Date.now();
+    this.christmasPopupDismissedThisSession = true;
+    this.awardCoins(coins, '🎄 Christmas Special Gift');
+    if (this.data.settings.soundEnabled) playChime('mythic');
+    this.ui.piggyLastMessage = `🎄 Merry Christmas! +${coins}🪙 gifted!`;
+    this.closeModal();
+    this.saveAndRender();
+    if (this.cloud?.status?.signedIn) {
+      this.pushCloudNow(true);
+    }
+    this.showToast(`🎄 Merry Christmas! +${coins}🪙 added to your Piggy Bank!`);
+    return true;
+  }
+
+  // =========================================================================
+  // Recurring Tasks Rollover & Spawning
+  // =========================================================================
+  rollOverRecurringTasks(shouldSave = true) {
+    if (!this.data || !Array.isArray(this.data.tasks)) return false;
+    const today = getTodayKey();
+    const todayIsWeekday = isWeekdayDateKey(today);
+    let changed = false;
+
+    for (const task of this.data.tasks) {
+      if (task.completed || !task.recurrence) continue;
+      if (task.dueDate && task.dueDate < today) {
+        if (task.recurrence === 'daily' || (task.recurrence === 'weekdays' && todayIsWeekday)) {
+          task.dueDate = today;
+          task.reminded = false;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed && shouldSave) {
+      this.saveOnly();
+    }
+    return changed;
+  }
+
+  spawnNextRecurringTask(completedTask, todayKey) {
+    if (!completedTask || !completedTask.recurrence) return null;
+    // Prevent duplicate spawn if an open next task already exists for this exact completion
+    if (completedTask.spawnedNextTaskId) {
+      const existing = this.data.tasks.find((t) => t.id === completedTask.spawnedNextTaskId);
+      if (existing) return existing;
+    }
+
+    const baseDate = completedTask.dueDate && completedTask.dueDate > todayKey
+      ? completedTask.dueDate
+      : todayKey;
+    const nextDueDate = computeNextRecurrenceDate(
+      baseDate,
+      completedTask.recurrence,
+      completedTask.recurrenceAnchorDay
+    );
+    if (!nextDueDate) return null;
+
+    const seriesId = completedTask.recurrenceSeriesId || completedTask.id;
+    completedTask.recurrenceSeriesId = seriesId;
+
+    // Avoid creating a duplicate open occurrence for the same series & date
+    const alreadyScheduled = this.data.tasks.find(
+      (t) => !t.completed && t.recurrenceSeriesId === seriesId && t.dueDate === nextDueDate
+    );
+    if (alreadyScheduled) {
+      completedTask.spawnedNextTaskId = alreadyScheduled.id;
+      return alreadyScheduled;
+    }
+
+    const nextTask = {
+      id: uid('task'),
+      title: completedTask.title,
+      notes: completedTask.notes || '',
+      priority: completedTask.priority || 'medium',
+      difficulty: completedTask.difficulty || 'medium',
+      aiBaseCoins: typeof completedTask.aiBaseCoins === 'number' ? completedTask.aiBaseCoins : null,
+      aiMinMinutes: typeof completedTask.aiMinMinutes === 'number' ? completedTask.aiMinMinutes : undefined,
+      aiReason: completedTask.aiReason || '',
+      aiSource: completedTask.aiSource || 'local-ai',
+      aiFlagged: completedTask.aiFlagged || '',
+      aiEvaluating: false,
+      focusedSeconds: 0,
+      projectId: completedTask.projectId,
+      dueDate: nextDueDate,
+      recurrence: completedTask.recurrence,
+      recurrenceSeriesId: seriesId,
+      recurrenceAnchorDay: completedTask.recurrenceAnchorDay || (parseDateKey(baseDate)?.getDate() || null),
+      reminderTime: completedTask.reminderTime || '',
+      reminded: false,
+      completed: false,
+      earnedCoins: 0,
+      createdAt: Date.now()
+    };
+
+    completedTask.spawnedNextTaskId = nextTask.id;
+    this.data.tasks.unshift(nextTask);
+    return nextTask;
   }
 
   // =========================================================================
@@ -1044,25 +1236,42 @@ class TopPlannerApp {
         g.dailyTaskCoinsByDate[today] = (g.dailyTaskCoinsByDate[today] || 0) + calc.coins;
         this.awardCoins(calc.coins, task.title);
       }
+
+      const nextRecurring = task.recurrence ? this.spawnNextRecurringTask(task, today) : null;
+      const nextSuffix = nextRecurring
+        ? ` · 🔁 Next: ${formatFriendlyDate(nextRecurring.dueDate)}`
+        : '';
+
       this.saveAndRender();
 
       if (calc.difficulty === 'spam' || calc.base === 0) {
-        this.showToast(`0🪙 · ${task.aiReason || 'Not eligible for coins'}`);
+        this.showToast(`0🪙 · ${task.aiReason || 'Not eligible for coins'}${nextSuffix}`);
       } else if (calc.coins === 0 && calc.capped) {
-        this.showToast('0🪙 · Daily task cap reached — use Focus 🎯 to earn more!');
+        this.showToast(`0🪙 · Daily task cap reached — use Focus 🎯 to earn more!${nextSuffix}`);
       } else if (calc.isWarmingUp) {
         this.showToast(
-          `+${calc.coins}🪙 (quick check-off · full ${calc.fullCoins}🪙 after ${calc.waitMinutesLeft}m or Focus 🎯)`
+          `+${calc.coins}🪙 (quick check-off · full ${calc.fullCoins}🪙 after ${calc.waitMinutesLeft}m or Focus 🎯)${nextSuffix}`
         );
       } else if (calc.capped && calc.capLabel) {
-        this.showToast(`+${calc.coins}🪙 · ${calc.capLabel}`);
+        this.showToast(`+${calc.coins}🪙 · ${calc.capLabel}${nextSuffix}`);
       } else {
-        this.showToast(`+${calc.coins}🪙 · ${calc.earlyLabel}`);
+        this.showToast(`+${calc.coins}🪙 · ${calc.earlyLabel}${nextSuffix}`);
       }
     } else {
       const refund = Number(task.earnedCoins) || 0;
       task.completed = false;
       task.earnedCoins = 0;
+
+      // If unchecking a recurring task, remove the untouched auto-spawned next occurrence
+      if (task.spawnedNextTaskId) {
+        const idx = this.data.tasks.findIndex(
+          (t) => t.id === task.spawnedNextTaskId && !t.completed && (t.focusedSeconds || 0) === 0
+        );
+        if (idx !== -1) {
+          this.data.tasks.splice(idx, 1);
+        }
+        task.spawnedNextTaskId = null;
+      }
       if (refund > 0 && g) {
         g.coins = Math.max(0, (g.coins || 0) - refund);
         g.lifetimeCoins = Math.max(0, (g.lifetimeCoins || 0) - refund);
@@ -1188,9 +1397,10 @@ class TopPlannerApp {
 
   getModeDurationSeconds(mode) {
     const p = this.data.settings.pomodoro;
-    if (mode === 'shortBreak') return (p.shortBreak || 5) * 60;
-    if (mode === 'longBreak') return (p.longBreak || 15) * 60;
-    return (p.focus || 25) * 60;
+    if (mode === 'shortBreak') return Math.max(1, Number(p.shortBreak) || 5) * 60;
+    if (mode === 'longBreak') return Math.max(1, Number(p.longBreak) || 15) * 60;
+    p.focus = clampFocusMinutes(p.focus);
+    return p.focus * 60;
   }
 
   setTimerMode(mode) {
@@ -1295,8 +1505,10 @@ class TopPlannerApp {
       const focusMins = Math.round(this.timer.totalSeconds / 60);
       this.data.focusStats.sessionsByDate[today] = (this.data.focusStats.sessionsByDate[today] || 0) + 1;
       this.data.focusStats.minutesByDate[today] = (this.data.focusStats.minutesByDate[today] || 0) + focusMins;
-      const pomoCoins = Math.max(5, Math.round(focusMins * 0.4));
-      this.awardCoins(pomoCoins, `${focusMins}m Focus Session`);
+      const pomoCoins = focusMins >= MIN_FOCUS_MINUTES ? calculateFocusCoins(focusMins) : 0;
+      if (pomoCoins > 0) {
+        this.awardCoins(pomoCoins, `${focusMins}m Focus Session`);
+      }
       this.saveOnly();
 
       const cycles = this.data.settings.pomodoro.cyclesBeforeLong || 4;
@@ -1309,8 +1521,12 @@ class TopPlannerApp {
       this.timer.remainingSeconds = this.timer.totalSeconds;
 
       const activeTask = this.data.tasks.find((t) => t.id === this.timer.activeTaskId);
+      const rewardStr = pomoCoins > 0 ? ` (+${pomoCoins}🪙)` : '';
+      if (pomoCoins > 0) {
+        this.showToast(`🎯 ${focusMins}m Focus complete · +${pomoCoins}🪙!`);
+      }
       window.plannerAPI.notify({
-        title: 'Focus Session Complete!',
+        title: `Focus Session Complete!${rewardStr}`,
         body: activeTask
           ? `Nice work on "${activeTask.title}". Time for a ${nextMode === 'longBreak' ? 'long' : 'short'} break!`
           : `You focused for ${focusMins} minutes. Time for a break!`,
@@ -1455,6 +1671,12 @@ class TopPlannerApp {
 
   checkReminders() {
     if (!this.data) return;
+    if (this.rollOverRecurringTasks(true)) {
+      if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+        this.render();
+      }
+    }
+    this.maybeShowChristmasGiftPopup(false);
     const now = new Date();
     const today = getTodayKey(now);
     const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1521,6 +1743,10 @@ class TopPlannerApp {
   }
 
   closeModal() {
+    if (this.christmasPopupOpen) {
+      this.christmasPopupOpen = false;
+      this.christmasPopupDismissedThisSession = true;
+    }
     this.els.modalBackdrop.classList.add('hidden');
     this.els.modalBody.innerHTML = '';
   }

@@ -1,4 +1,10 @@
 import { uid, escapeHtml, formatRelativeTime } from '../utils/dates.js';
+import {
+  MIN_FOCUS_MINUTES,
+  MAX_FOCUS_MINUTES,
+  clampFocusMinutes,
+  calculateFocusCoins
+} from '../utils/coins.js';
 
 const ACCENT_SWATCHES = [
   '#6366f1',
@@ -81,7 +87,8 @@ function renderSettingsMenu(container, app) {
 
   const themeLabel = s.theme ? s.theme.charAt(0).toUpperCase() + s.theme.slice(1) : 'System';
   const fb = s.focusBlocker || { enabled: true, silenceNotifications: true };
-  const pomoSub = `${s.pomodoro.focus}m / ${s.pomodoro.shortBreak}m / ${s.pomodoro.longBreak}m · Shield ${fb.enabled ? 'On' : 'Off'}`;
+  s.pomodoro.focus = clampFocusMinutes(s.pomodoro.focus);
+  const pomoSub = `${s.pomodoro.focus}m / ${s.pomodoro.shortBreak}m / ${s.pomodoro.longBreak}m · +${calculateFocusCoins(s.pomodoro.focus)}🪙`;
   const behaviorSub = `${SHORTCUT_SHORT[s.shortcut] || s.shortcut} · ${s.soundEnabled ? 'Chimes on' : 'Muted'}`;
 
   const cloudStatus = (app.cloud && app.cloud.status) || {};
@@ -176,8 +183,8 @@ function renderCloudSection(container, app) {
         <form id="cloud-auth-form" style="display:flex; flex-direction:column; gap:7px;">
           ${authMode === 'signup' ? `
             <div class="form-field">
-              <label>Display Name / Handle (optional)</label>
-              <input id="cloud-display-name" class="input" type="text" maxlength="32" placeholder="e.g. paige" />
+              <label>Unique Username</label>
+              <input id="cloud-display-name" class="input" type="text" minlength="2" maxlength="24" placeholder="e.g. paige (letters, numbers, . _ -)" required />
             </div>
           ` : ''}
           <div class="form-field">
@@ -289,7 +296,7 @@ function renderCloudSection(container, app) {
             ✨ Upgrade Guest to Email Account (sync across Macs)
           </summary>
           <form id="cloud-upgrade-form" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
-            <input id="up-name" class="input" type="text" maxlength="32" placeholder="Display name (optional)" value="${escapeHtml(user?.displayName || '')}" />
+            <input id="up-name" class="input" type="text" maxlength="24" placeholder="Unique username (2–24 chars, optional)" value="${escapeHtml(user?.displayName || '')}" />
             <input id="up-email" class="input" type="email" placeholder="you@example.com" required />
             <input id="up-pass" class="input" type="password" minlength="6" placeholder="Create password (6+ chars)" required />
             <div id="up-err" class="hidden" style="font-size:11px; color:#f87171;"></div>
@@ -331,12 +338,15 @@ function renderCloudSection(container, app) {
         </label>
       </div>
 
-      <form id="cloud-profile-form" style="display:flex; gap:6px; align-items:flex-end;">
-        <div class="form-field" style="flex:1;">
-          <label>Leaderboard Handle (optional)</label>
-          <input id="set-cloud-handle" class="input" type="text" maxlength="32" placeholder="e.g. paige" value="${escapeHtml(user?.displayName || '')}" />
+      <form id="cloud-profile-form" style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; gap:6px; align-items:flex-end;">
+          <div class="form-field" style="flex:1;">
+            <label>Unique Username / Handle</label>
+            <input id="set-cloud-handle" class="input" type="text" maxlength="24" placeholder="e.g. paige (2–24 chars)" value="${escapeHtml(user?.displayName || '')}" />
+          </div>
+          <button type="submit" id="btn-save-cloud-handle" class="btn btn-sm" style="height:32px;">Save</button>
         </div>
-        <button type="submit" class="btn btn-sm" style="height:32px;">Save</button>
+        <div id="cloud-handle-error" class="hidden" style="font-size:11px; color:#f87171; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.28); border-radius:7px; padding:5px 8px; line-height:1.35;"></div>
       </form>
 
       <button type="button" id="btn-open-lb-from-settings" class="btn btn-gold btn-sm" style="width:100%;">
@@ -417,16 +427,32 @@ function renderCloudSection(container, app) {
   container.querySelector('#cloud-profile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const displayName = container.querySelector('#set-cloud-handle').value.trim();
+    const errEl = container.querySelector('#cloud-handle-error');
+    const saveBtn = container.querySelector('#btn-save-cloud-handle');
+    errEl?.classList.add('hidden');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Checking…';
+    }
     const res = await window.plannerAPI.cloud.updatePrefs({
       displayName,
       plannerData: app.data
     });
     if (res && res.ok) {
       app.cloud.status = res.status;
-      app.showToast('Leaderboard handle updated');
+      app.showToast(displayName ? `Username set to @${res.status?.user?.displayName || displayName}` : 'Username cleared');
       app.render();
     } else {
-      app.showToast((res && res.error) || 'Could not update handle');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+      }
+      const msg = (res && res.error) || 'Could not update username';
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      }
+      app.showToast(msg);
     }
   });
 
@@ -821,16 +847,18 @@ function renderAppearanceSection(container, app) {
 
 function renderPomodoroSection(container, app) {
   const s = app.data.settings;
+  s.pomodoro.focus = clampFocusMinutes(s.pomodoro.focus);
   const fb = s.focusBlocker || { enabled: true, silenceNotifications: true };
   s.focusBlocker = fb;
+  const focusReward = calculateFocusCoins(s.pomodoro.focus);
 
   container.innerHTML = `
     <div class="section-label" style="margin-top:0;">Timer Durations (minutes)</div>
     <div class="settings-group">
       <div class="form-grid-2" style="grid-template-columns: repeat(3, 1fr); gap:8px;">
         <div class="form-field">
-          <label>Focus</label>
-          <input id="set-pomo-focus" class="input" type="number" min="1" max="120" value="${s.pomodoro.focus}" />
+          <label>Focus (min ${MIN_FOCUS_MINUTES}m)</label>
+          <input id="set-pomo-focus" class="input" type="number" min="${MIN_FOCUS_MINUTES}" max="${MAX_FOCUS_MINUTES}" value="${s.pomodoro.focus}" />
         </div>
         <div class="form-field">
           <label>Short Break</label>
@@ -840,6 +868,10 @@ function renderPomodoroSection(container, app) {
           <label>Long Break</label>
           <input id="set-pomo-long" class="input" type="number" min="1" max="90" value="${s.pomodoro.longBreak}" />
         </div>
+      </div>
+      <div id="pomo-reward-preview" style="margin-top:8px; font-size:11px; color:var(--text-secondary); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span>Focus reward scales linearly (15🪙 / 25m)</span>
+        <strong style="color:#fbbf24; font-family:var(--font-mono);">+${focusReward}🪙 / ${s.pomodoro.focus}m</strong>
       </div>
     </div>
 
@@ -870,9 +902,25 @@ function renderPomodoroSection(container, app) {
   `;
 
   const updatePomo = () => {
-    s.pomodoro.focus = Math.max(1, Math.min(120, Number(container.querySelector('#set-pomo-focus').value) || 25));
-    s.pomodoro.shortBreak = Math.max(1, Math.min(60, Number(container.querySelector('#set-pomo-short').value) || 5));
-    s.pomodoro.longBreak = Math.max(1, Math.min(90, Number(container.querySelector('#set-pomo-long').value) || 15));
+    const focusInput = container.querySelector('#set-pomo-focus');
+    const shortInput = container.querySelector('#set-pomo-short');
+    const longInput = container.querySelector('#set-pomo-long');
+    const rawFocus = Number(focusInput.value);
+    const clampedFocus = clampFocusMinutes(Number.isFinite(rawFocus) && focusInput.value !== '' ? rawFocus : 25);
+    if (focusInput.value !== '' && rawFocus < MIN_FOCUS_MINUTES) {
+      app.showToast(`Minimum focus session is ${MIN_FOCUS_MINUTES} minutes`);
+    }
+    s.pomodoro.focus = clampedFocus;
+    s.pomodoro.shortBreak = Math.max(1, Math.min(60, Math.round(Number(shortInput.value)) || 5));
+    s.pomodoro.longBreak = Math.max(1, Math.min(90, Math.round(Number(longInput.value)) || 15));
+    focusInput.value = String(s.pomodoro.focus);
+    shortInput.value = String(s.pomodoro.shortBreak);
+    longInput.value = String(s.pomodoro.longBreak);
+
+    const preview = container.querySelector('#pomo-reward-preview strong');
+    if (preview) {
+      preview.textContent = `+${calculateFocusCoins(s.pomodoro.focus)}🪙 / ${s.pomodoro.focus}m`;
+    }
     if (!app.timer.running) app.resetTimer(false);
     app.saveOnly();
   };

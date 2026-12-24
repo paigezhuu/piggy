@@ -11,7 +11,7 @@ rules_version = '2';
 // Access: Private to owner (get, create, update, delete; list denied)
 // Fields:
 //   - uid: string (required, immutable, must equal userId)
-//   - displayName: string (required, 0..32 chars)
+//   - displayName: string (required, 0..32 chars; if matching username format, must be unclaimed or owned by userId)
 //   - piggyName: string (required, 1..24 chars)
 //   - leaderboardOptIn: bool (required)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
@@ -38,7 +38,7 @@ rules_version = '2';
 // Fields (non-PII gamification stats only):
 //   - uid: string (required, immutable, must equal userId)
 //   - piggyName: string (required, 1..24 chars)
-//   - displayName: string (required, 0..32 chars)
+//   - displayName: string (required, 0..32 chars; if matching username format, must be unclaimed or owned by userId)
 //   - coinNetWorth: int (required, 0..100000000)
 //   - level: int (required, 1..15, must match coinNetWorth threshold)
 //   - levelTitle: string (required, must match exact title for level)
@@ -48,6 +48,20 @@ rules_version = '2';
 //   - equipped: map (required, keys subset of ['hat', 'face', 'accessory', 'color', 'aura'],
 //                    each present value is string of 0..40 chars)
 //   - isAnonymous: bool (required)
+//   - updatedAt: timestamp (required, must equal request.time)
+//
+// Collection: usernames
+// Document ID: {usernameLower} (lowercase handle matching ^[a-z0-9._-]{2,24}$)
+// Access:
+//   - get: any authenticated user (availability lookup / ownership check; no PII)
+//   - list: denied (prevents bulk username enumeration)
+//   - create: any authenticated user claiming an unclaimed valid usernameLower for themselves
+//   - update: owner only (resource.data.uid == request.auth.uid; uid & usernameLower immutable; allows casing updates)
+//   - delete: owner only (resource.data.uid == request.auth.uid; releases reservation)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - username: string (required, 2..24 chars, username.lower() == usernameLower)
+//   - usernameLower: string (required, immutable, must equal usernameLower document ID)
 //   - updatedAt: timestamp (required, must equal request.time)
 //
 // ===============================================================
@@ -116,6 +130,18 @@ service cloud.firestore {
         isValidString(mapData[key], minLen, maxLen);
     }
 
+    // Check whether userId is permitted to use displayName:
+    //   - Empty string is always allowed
+    //   - Non-matching legacy strings are allowed for backward compatibility with v1.5.0 clients
+    //   - Matching handles must be unclaimed in /usernames/{lower} or reserved by userId
+    function canUseDisplayName(displayName, userId) {
+      let lower = displayName.lower();
+      return displayName == '' ||
+        !lower.matches('^[a-z0-9._-]{2,24}$') ||
+        !exists(/databases/$(database)/documents/usernames/$(lower)) ||
+        get(/databases/$(database)/documents/usernames/$(lower)).data.uid == userId;
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
@@ -169,9 +195,32 @@ service cloud.firestore {
         data.uid is string &&
         data.uid == userId &&
         isValidString(data.displayName, 0, 32) &&
+        canUseDisplayName(data.displayName, userId) &&
         isValidString(data.piggyName, 1, 24) &&
         data.leaderboardOptIn is bool &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Validate usernames/{usernameLower} case-insensitive global handle reservation
+    function isValidUsernameReservation(data, usernameLower) {
+      let allowedKeys = [
+        'uid',
+        'username',
+        'usernameLower',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedKeys) &&
+        hasRequiredFields(allowedKeys) &&
+        usernameLower is string &&
+        usernameLower.matches('^[a-z0-9._-]{2,24}$') &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        isValidString(data.username, 2, 24) &&
+        data.username.lower() == usernameLower &&
+        data.usernameLower is string &&
+        data.usernameLower == usernameLower &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
@@ -226,6 +275,7 @@ service cloud.firestore {
         data.uid == userId &&
         isValidString(data.piggyName, 1, 24) &&
         isValidString(data.displayName, 0, 32) &&
+        canUseDisplayName(data.displayName, userId) &&
         isValidInt(data.coinNetWorth, 0, 100000000) &&
         isValidLevelAndTitle(data.coinNetWorth, data.level, data.levelTitle) &&
         isValidInt(data.currentCoins, 0, 100000000) &&
@@ -283,7 +333,24 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // 4. Default deny catch-all for all other collections and subcollections
+    // 4. Global case-insensitive username reservations (authenticated get only; owner create/update/delete)
+    match /usernames/{usernameLower} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        usernameLower.matches('^[a-z0-9._-]{2,24}$') &&
+        uidUnchanged() &&
+        isValidUsernameReservation(request.resource.data, usernameLower);
+      allow update: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'usernameLower']) &&
+        isValidUsernameReservation(request.resource.data, usernameLower);
+      allow delete: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    // 5. Default deny catch-all for all other collections and subcollections
     match /{document=**} {
       allow read, write: if false;
     }
