@@ -520,11 +520,11 @@ export function rollPackItem(pack, options = {}) {
 }
 
 export const DUPLICATE_SELL_MULT = {
-  common: 0.45,
-  rare: 0.70,
-  epic: 1.20,
-  legendary: 2.20,
-  mythic: 4.50
+  common: 0.5,
+  rare: 1.0,
+  epic: 2.0,
+  legendary: 5.0,
+  mythic: 20.0
 };
 
 export function getDuplicateSellValue(packCoins, rarity = 'common') {
@@ -536,12 +536,13 @@ export function getDuplicateSellValue(packCoins, rarity = 'common') {
 // ===========================================================================
 // Daily Direct-Buy Shop (3 rotating guaranteed items/day, scaled premium price)
 // ===========================================================================
-export const DIRECT_SHOP_MULT = {
-  common: 2.8,
-  rare: 4.8,
-  epic: 9.5,
-  legendary: 18.0,
-  mythic: 34.0
+// Multiplier over the item's Closet / sell-back value (scales 2.5x -> 4.0x by rarity)
+export const DIRECT_SHOP_VALUE_MULT = {
+  common: 2.5,
+  rare: 2.85,
+  epic: 3.25,
+  legendary: 3.6,
+  mythic: 4.0
 };
 
 export function getPackForItem(itemId) {
@@ -577,18 +578,20 @@ export function calculateClosetWorth(gamification) {
 }
 
 /**
- * Guaranteed direct-buy price for a specific item, scaled by BOTH its source pack
- * cost and rarity tier — much more expensive than rolling mystery packs.
+ * Guaranteed direct-buy price for a specific item: 2.5x (Common) to 4.0x (MYTHIC)
+ * of the item's Closet value, naturally scaling with both source pack cost and rarity.
  */
 export function getDirectShopPrice(itemId) {
   const item = ITEM_BY_ID[itemId];
   const pack = getPackForItem(itemId);
   const basePackCoins = pack ? pack.coins : 45;
   const rarity = item ? item.rarity : 'common';
-  const mult = DIRECT_SHOP_MULT[rarity] ?? DIRECT_SHOP_MULT.common;
-  const raw = basePackCoins * mult;
-  const step = raw >= 500 ? 10 : 5;
-  return Math.max(50, Math.round(raw / step) * step);
+  const itemWorth = getItemClosetWorth(itemId) || getDuplicateSellValue(basePackCoins, rarity);
+  const mult = DIRECT_SHOP_VALUE_MULT[rarity] ?? DIRECT_SHOP_VALUE_MULT.common;
+  const raw = itemWorth * mult;
+  const rounded = Math.round(raw / 5) * 5;
+  // Always strictly higher than a single pack roll
+  return Math.max(basePackCoins + 5, rounded);
 }
 
 function hashSeedString(str) {

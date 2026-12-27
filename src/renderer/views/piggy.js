@@ -64,12 +64,6 @@ function ensureWardrobeDefaults(g) {
 }
 
 function getNextDuplicateSellPrice(g, itemId) {
-  const queue = Array.isArray(g.duplicateSellPrices?.[itemId]) ? g.duplicateSellPrices[itemId] : [];
-  if (queue.length > 0) {
-    const v = Number(queue[queue.length - 1]);
-    if (Number.isFinite(v) && v >= 1) return Math.round(v);
-  }
-  // Fallback: rarity-scaled sell value based on the cheapest pack containing this item
   const pack = COSTUME_PACKS.find((p) => p.pool.includes(itemId));
   const item = ITEM_BY_ID[itemId];
   return getDuplicateSellValue(pack ? pack.coins : 30, item ? item.rarity : 'common');
@@ -93,10 +87,9 @@ function sellItemCopy(app, itemId) {
 
   const currentCount = g.itemCounts[itemId] || 0;
   const queue = Array.isArray(g.duplicateSellPrices[itemId]) ? g.duplicateSellPrices[itemId] : [];
-  const sellCoins = queue.length > 0
-    ? Math.max(1, Math.round(Number(queue.pop()) || 14))
-    : getNextDuplicateSellPrice(g, itemId);
+  if (queue.length > 0) queue.pop();
   g.duplicateSellPrices[itemId] = queue;
+  const sellCoins = getNextDuplicateSellPrice(g, itemId);
 
   const newCount = currentCount - 1;
   if (newCount <= 0) {
