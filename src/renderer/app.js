@@ -29,6 +29,8 @@ import {
 } from './utils/coins.js';
 import { renderPigSVG } from './utils/pigCostumes.js';
 
+const DEFAULT_VISIBLE_TABS = ['piggy', 'tasks', 'schedule', 'focus', 'budget', 'notes'];
+
 const SHORTCUT_DISPLAY = {
   'CommandOrControl+Shift+P': '⌘⇧P',
   'CommandOrControl+Shift+Space': '⌘⇧Space',
@@ -72,7 +74,6 @@ class TopPlannerApp {
       activeTab: 'tasks',
       showingSettings: false,
       settingsSection: null,
-      showingPiggyStore: false,
       isPinned: false,
       spotifyDrawerOpen: false,
       piggyCelebrateUntil: 0,
@@ -91,7 +92,6 @@ class TopPlannerApp {
       noteSearch: ''
     };
 
-    this.aiBalancerStatus = { hasApiKey: false };
     this.dndStatus = { supported: true, ready: false, hasOn: false, hasOff: false, onName: '', offName: '' };
     this.heldNotifications = [];
     this.wasFocusSilencing = false;
@@ -216,7 +216,6 @@ class TopPlannerApp {
     this.data = await window.plannerAPI.loadData();
     this.gcal.status = await window.plannerAPI.gcal.getStatus();
     this.spotifyState = await window.plannerAPI.spotify.getState();
-    this.aiBalancerStatus = await window.plannerAPI.rewards.getAIStatus();
     if (window.plannerAPI.cloud) {
       this.cloud.status = await window.plannerAPI.cloud.getStatus();
     }
@@ -313,7 +312,6 @@ class TopPlannerApp {
 
     // Settings button
     this.els.btnSettings.addEventListener('click', () => {
-      this.ui.showingPiggyStore = false;
       this.ui.showingSettings = !this.ui.showingSettings;
       if (this.ui.showingSettings) this.ui.settingsSection = null;
       this.render();
@@ -359,9 +357,6 @@ class TopPlannerApp {
         } else if (this.ui.spotifyDrawerOpen) {
           this.ui.spotifyDrawerOpen = false;
           this.updateSpotifyUI();
-        } else if (this.ui.showingPiggyStore) {
-          this.ui.showingPiggyStore = false;
-          this.render();
         } else if (this.ui.showingSettings && this.ui.settingsSection) {
           this.ui.settingsSection = null;
           this.render();
@@ -375,16 +370,15 @@ class TopPlannerApp {
       }
 
       if (e.metaKey || e.ctrlKey) {
-        const tabs = ['tasks', 'schedule', 'focus', 'budget', 'notes'];
-        if (['1', '2', '3', '4', '5'].includes(e.key)) {
-          e.preventDefault();
-          this.switchTab(tabs[Number(e.key) - 1]);
-        } else if (e.key === '6') {
-          e.preventDefault();
-          this.openPiggyStore();
+        const visibleTabs = this.getVisibleTabs();
+        if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
+          const targetTab = visibleTabs[Number(e.key) - 1];
+          if (targetTab) {
+            e.preventDefault();
+            this.switchTab(targetTab);
+          }
         } else if (e.key === ',') {
           e.preventDefault();
-          this.ui.showingPiggyStore = false;
           this.ui.showingSettings = !this.ui.showingSettings;
           if (this.ui.showingSettings) this.ui.settingsSection = null;
           this.render();
@@ -458,7 +452,7 @@ class TopPlannerApp {
         this.cloud.status = status;
         if (this.ui.showingSettings && this.ui.settingsSection === 'cloud') {
           this.render();
-        } else if (this.ui.showingPiggyStore && this.ui.piggyShopTab === 'leaderboard') {
+        } else if (this.ui.activeTab === 'piggy' && !this.ui.showingSettings && this.ui.piggyShopTab === 'leaderboard') {
           this.render();
         }
       });
@@ -493,15 +487,24 @@ class TopPlannerApp {
     this.els.iconMoon.classList.toggle('hidden', theme === 'dark');
   }
 
+  getVisibleTabs() {
+    const raw = this.data?.settings?.visibleTabs;
+    if (!Array.isArray(raw) || raw.length === 0) return [...DEFAULT_VISIBLE_TABS];
+    const allowed = new Set(DEFAULT_VISIBLE_TABS);
+    const cleaned = DEFAULT_VISIBLE_TABS.filter((id) => raw.includes(id) && allowed.has(id));
+    return cleaned.length > 0 ? cleaned : [...DEFAULT_VISIBLE_TABS];
+  }
+
   updateFooterHint() {
     const key = this.data?.settings?.shortcut || 'CommandOrControl+Shift+P';
     const label = SHORTCUT_DISPLAY[key] || key;
-    this.els.footerHint.textContent = `${label} toggle · ⌘1–5 tabs · Esc close`;
+    const count = this.getVisibleTabs().length;
+    const tabHint = count > 1 ? `⌘1–${count} tabs · ` : '';
+    this.els.footerHint.textContent = `${label} toggle · ${tabHint}Esc close`;
   }
 
   switchTab(tab) {
     this.ui.showingSettings = false;
-    this.ui.showingPiggyStore = false;
     this.ui.activeTab = tab;
     if (tab === 'schedule') {
       this.ui.scrollScheduleToNow = true;
@@ -510,9 +513,7 @@ class TopPlannerApp {
   }
 
   openPiggyStore() {
-    this.ui.showingSettings = false;
-    this.ui.showingPiggyStore = true;
-    this.render();
+    this.switchTab('piggy');
   }
 
   toggleSpotifyDrawer() {
@@ -755,14 +756,22 @@ class TopPlannerApp {
     const today = getTodayKey();
     this.els.headerDate.textContent = formatHeaderDate(new Date());
 
-    const todayTasks = this.data.tasks.filter((t) => {
+    const activeTasks = this.data.tasks.filter((t) => {
+      if (t.completed) return false;
+      if (t.recurrence) {
+        const sched = t.recurrenceDate || t.dueDate || '';
+        return !sched || sched <= today;
+      }
+      return true;
+    });
+    const openToday = activeTasks.filter((t) => {
       const effDate = t.recurrence ? (t.recurrenceDate || t.dueDate) : t.dueDate;
       return !effDate || effDate <= today;
-    });
-    const doneToday = todayTasks.filter((t) => t.completed).length;
-    const pendingAll = this.data.tasks.filter((t) => !t.completed).length;
+    }).length;
+    const doneToday = Number(this.data.gamification?.completedCountByDate?.[today]) || 0;
+    const pendingAll = activeTasks.length;
 
-    this.els.headerProgress.textContent = `${doneToday}/${todayTasks.length}`;
+    this.els.headerProgress.textContent = `${doneToday}/${doneToday + openToday}`;
     this.els.tabTasksBadge.textContent = String(pendingAll);
 
     const todayBlocks = this.data.blocks.filter((b) => b.date === today && !b.completed).length;
@@ -796,7 +805,15 @@ class TopPlannerApp {
 
   syncTrayStatus() {
     if (!this.data) return;
-    const pendingCount = this.data.tasks.filter((t) => !t.completed).length;
+    const today = getTodayKey();
+    const pendingCount = this.data.tasks.filter((t) => {
+      if (t.completed) return false;
+      if (t.recurrence) {
+        const sched = t.recurrenceDate || t.dueDate || '';
+        return !sched || sched <= today;
+      }
+      return true;
+    }).length;
 
     if (this.timer.running) {
       const clock = formatCountdown(this.timer.remainingSeconds);
@@ -822,9 +839,19 @@ class TopPlannerApp {
 
     this.updateHeader();
 
-    // Update active tab styling
+    const visibleTabs = this.getVisibleTabs();
+    const visibleSet = new Set(visibleTabs);
+    // Keep current tab visible (allow 'piggy' if opened directly from the header coin pill)
+    if (!visibleSet.has(this.ui.activeTab) && this.ui.activeTab !== 'piggy') {
+      this.ui.activeTab = visibleTabs[0] || 'tasks';
+    }
+
+    // Update tab visibility and active tab styling
     this.els.tabBtns.forEach((btn) => {
-      const isActive = !this.ui.showingSettings && !this.ui.showingPiggyStore && btn.dataset.tab === this.ui.activeTab;
+      const tabId = btn.dataset.tab;
+      const isVisible = visibleSet.has(tabId);
+      btn.classList.toggle('hidden', !isVisible);
+      const isActive = !this.ui.showingSettings && tabId === this.ui.activeTab;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-selected', String(isActive));
     });
@@ -833,7 +860,7 @@ class TopPlannerApp {
     const container = this.els.viewContainer;
     if (this.ui.showingSettings) {
       renderSettingsView(container, this);
-    } else if (this.ui.showingPiggyStore) {
+    } else if (this.ui.activeTab === 'piggy') {
       renderPiggyView(container, this);
     } else if (this.ui.activeTab === 'tasks') {
       renderTasksView(container, this);
@@ -868,7 +895,6 @@ class TopPlannerApp {
   // Firebase Cloud Sync & Global Leaderboards
   // =========================================================================
   openCloudSettings() {
-    this.ui.showingPiggyStore = false;
     this.ui.showingSettings = true;
     this.ui.settingsSection = 'cloud';
     this.render();
@@ -876,7 +902,7 @@ class TopPlannerApp {
 
   openLeaderboards() {
     this.ui.showingSettings = false;
-    this.ui.showingPiggyStore = true;
+    this.ui.activeTab = 'piggy';
     this.ui.piggyShopTab = 'leaderboard';
     this.render();
     if (this.cloud.status?.signedIn) {
@@ -982,13 +1008,13 @@ class TopPlannerApp {
 
     this.cloud.leaderboard.sortBy = mode;
     if (isFresh) {
-      if (this.ui.showingPiggyStore && this.ui.piggyShopTab === 'leaderboard') this.render();
+      if (this.ui.activeTab === 'piggy' && !this.ui.showingSettings && this.ui.piggyShopTab === 'leaderboard') this.render();
       return;
     }
 
     this.cloud.leaderboard.loading = true;
     this.cloud.leaderboard.error = null;
-    if (this.ui.showingPiggyStore && this.ui.piggyShopTab === 'leaderboard') this.render();
+    if (this.ui.activeTab === 'piggy' && !this.ui.showingSettings && this.ui.piggyShopTab === 'leaderboard') this.render();
 
     const res = await window.plannerAPI.cloud.fetchLeaderboard({ sortBy: mode, limitCount: 50 });
     this.cloud.leaderboard.loading = false;
@@ -1000,7 +1026,7 @@ class TopPlannerApp {
     } else {
       this.cloud.leaderboard.error = (res && res.error) || 'Could not load leaderboard.';
     }
-    if (this.ui.showingPiggyStore && this.ui.piggyShopTab === 'leaderboard') this.render();
+    if (this.ui.activeTab === 'piggy' && !this.ui.showingSettings && this.ui.piggyShopTab === 'leaderboard') this.render();
   }
 
   // =========================================================================
@@ -1092,7 +1118,7 @@ class TopPlannerApp {
   }
 
   // =========================================================================
-  // Recurring Tasks Rollover & Spawning
+  // Recurring Tasks Rollover & Cleanup (Single-Item In-Place Model)
   // =========================================================================
   rollOverRecurringTasks(shouldSave = true) {
     if (!this.data || !Array.isArray(this.data.tasks)) return false;
@@ -1100,90 +1126,53 @@ class TopPlannerApp {
     const todayIsWeekday = isWeekdayDateKey(today);
     let changed = false;
 
+    // 1. Clean out legacy completed tasks (tasks now auto-delete when completed)
+    const beforeLen = this.data.tasks.length;
+    this.data.tasks = this.data.tasks.filter((t) => !t.completed);
+    if (this.data.tasks.length !== beforeLen) changed = true;
+
+    // 2. Deduplicate any legacy recurring series duplicates (keep earliest scheduled copy)
+    const seenSeries = new Map();
+    const deduped = [];
     for (const task of this.data.tasks) {
-      if (!task.recurrence) continue;
-      // Migrate any recurring task that still has a dueDate -> undated + internal recurrenceDate
-      if (task.dueDate) {
-        if (!task.recurrenceDate) task.recurrenceDate = task.dueDate;
-        task.dueDate = '';
-        changed = true;
-      }
-      if (task.completed) continue;
-      if (task.recurrenceDate && task.recurrenceDate < today) {
-        if (task.recurrence === 'daily' || (task.recurrence === 'weekdays' && todayIsWeekday)) {
-          task.recurrenceDate = today;
-          task.reminded = false;
+      if (task.recurrence) {
+        if (task.dueDate) {
+          if (!task.recurrenceDate) task.recurrenceDate = task.dueDate;
+          task.dueDate = '';
           changed = true;
         }
+        const seriesKey = task.recurrenceSeriesId || task.id;
+        task.recurrenceSeriesId = seriesKey;
+        if (seenSeries.has(seriesKey)) {
+          const prev = seenSeries.get(seriesKey);
+          const prevDate = prev.recurrenceDate || '9999-99-99';
+          const curDate = task.recurrenceDate || '9999-99-99';
+          if (curDate < prevDate) {
+            const idx = deduped.indexOf(prev);
+            if (idx !== -1) deduped[idx] = task;
+            seenSeries.set(seriesKey, task);
+          }
+          changed = true;
+          continue;
+        }
+        seenSeries.set(seriesKey, task);
+
+        if (task.recurrenceDate && task.recurrenceDate < today) {
+          if (task.recurrence === 'daily' || (task.recurrence === 'weekdays' && todayIsWeekday)) {
+            task.recurrenceDate = today;
+            task.reminded = false;
+            changed = true;
+          }
+        }
       }
+      deduped.push(task);
     }
+    this.data.tasks = deduped;
 
     if (changed && shouldSave) {
       this.saveOnly();
     }
     return changed;
-  }
-
-  spawnNextRecurringTask(completedTask, todayKey) {
-    if (!completedTask || !completedTask.recurrence) return null;
-    // Prevent duplicate spawn if an open next task already exists for this exact completion
-    if (completedTask.spawnedNextTaskId) {
-      const existing = this.data.tasks.find((t) => t.id === completedTask.spawnedNextTaskId);
-      if (existing) return existing;
-    }
-
-    const prevSched = completedTask.recurrenceDate || completedTask.dueDate || '';
-    const baseDate = prevSched && prevSched > todayKey
-      ? prevSched
-      : todayKey;
-    const nextDueDate = computeNextRecurrenceDate(
-      baseDate,
-      completedTask.recurrence,
-      completedTask.recurrenceAnchorDay
-    );
-    if (!nextDueDate) return null;
-
-    const seriesId = completedTask.recurrenceSeriesId || completedTask.id;
-    completedTask.recurrenceSeriesId = seriesId;
-
-    // Avoid creating a duplicate open occurrence for the same series & date
-    const alreadyScheduled = this.data.tasks.find(
-      (t) => !t.completed && t.recurrenceSeriesId === seriesId && (t.recurrenceDate || t.dueDate) === nextDueDate
-    );
-    if (alreadyScheduled) {
-      completedTask.spawnedNextTaskId = alreadyScheduled.id;
-      return alreadyScheduled;
-    }
-
-    const nextTask = {
-      id: uid('task'),
-      title: completedTask.title,
-      notes: completedTask.notes || '',
-      priority: completedTask.priority || 'medium',
-      difficulty: completedTask.difficulty || 'medium',
-      aiBaseCoins: typeof completedTask.aiBaseCoins === 'number' ? completedTask.aiBaseCoins : null,
-      aiMinMinutes: typeof completedTask.aiMinMinutes === 'number' ? completedTask.aiMinMinutes : undefined,
-      aiReason: completedTask.aiReason || '',
-      aiSource: completedTask.aiSource || 'local-ai',
-      aiFlagged: completedTask.aiFlagged || '',
-      aiEvaluating: false,
-      focusedSeconds: 0,
-      projectId: completedTask.projectId,
-      dueDate: '',
-      recurrence: completedTask.recurrence,
-      recurrenceDate: nextDueDate,
-      recurrenceSeriesId: seriesId,
-      recurrenceAnchorDay: completedTask.recurrenceAnchorDay || (parseDateKey(baseDate)?.getDate() || null),
-      reminderTime: completedTask.reminderTime || '',
-      reminded: false,
-      completed: false,
-      earnedCoins: 0,
-      createdAt: Date.now()
-    };
-
-    completedTask.spawnedNextTaskId = nextTask.id;
-    this.data.tasks.unshift(nextTask);
-    return nextTask;
   }
 
   // =========================================================================
@@ -1228,16 +1217,20 @@ class TopPlannerApp {
 
   getRecentTaskTitlesToday(excludeTaskId = null) {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-    return (this.data?.tasks || [])
+    const activeTitles = (this.data?.tasks || [])
       .filter((t) => t.id !== excludeTaskId && (t.createdAt || 0) >= cutoff)
       .map((t) => t.title)
       .filter(Boolean);
+    const completedTitles = (this.data?.gamification?.recentCompletedTitles || [])
+      .filter((entry) => entry && entry.title && (Number(entry.at) || 0) >= cutoff)
+      .map((entry) => entry.title);
+    return [...activeTitles, ...completedTitles];
   }
 
   async evaluateTaskWithAI(task) {
     if (!task || !window.plannerAPI.tasks?.evaluate) return;
     task.aiEvaluating = true;
-    if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+    if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings) {
       this.render();
     }
 
@@ -1263,7 +1256,7 @@ class TopPlannerApp {
       liveTask.aiFlagged = res.flagged || '';
     }
     this.saveOnly();
-    if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+    if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings) {
       this.render();
     }
   }
@@ -1271,111 +1264,136 @@ class TopPlannerApp {
   toggleTaskComplete(task) {
     const g = this.data.gamification;
     const today = getTodayKey();
-    if (!task.completed) {
-      const earnedTaskToday = this.getTodayTaskCoinsEarned();
-      const calc = calculateTaskCoins(task, {
-        completedDateKey: today,
-        nowMs: Date.now(),
-        earnedTaskCoinsToday: earnedTaskToday
-      });
-      task.completed = true;
-      task.earnedCoins = calc.coins;
-      if (calc.coins > 0) {
-        g.dailyTaskCoinsByDate = g.dailyTaskCoinsByDate || {};
-        g.dailyTaskCoinsByDate[today] = (g.dailyTaskCoinsByDate[today] || 0) + calc.coins;
-        this.awardCoins(calc.coins, task.title);
+    const earnedTaskToday = this.getTodayTaskCoinsEarned();
+    const calc = calculateTaskCoins(task, {
+      completedDateKey: today,
+      nowMs: Date.now(),
+      earnedTaskCoinsToday: earnedTaskToday
+    });
+
+    // Snapshot for clean 4-second Undo in case of accidental click
+    const taskIndex = this.data.tasks.findIndex((t) => t.id === task.id);
+    const undoSnapshot = {
+      wasRecurring: Boolean(task.recurrence),
+      taskCopy: { ...task },
+      taskIndex: taskIndex >= 0 ? taskIndex : 0,
+      awardedCoins: calc.coins,
+      dateKey: today
+    };
+
+    if (calc.coins > 0) {
+      g.dailyTaskCoinsByDate = g.dailyTaskCoinsByDate || {};
+      g.dailyTaskCoinsByDate[today] = (g.dailyTaskCoinsByDate[today] || 0) + calc.coins;
+      this.awardCoins(calc.coins, task.title);
+    }
+
+    // Track daily completed count for header progress & 24h anti-cheese history
+    g.completedCountByDate = g.completedCountByDate || {};
+    g.completedCountByDate[today] = (Number(g.completedCountByDate[today]) || 0) + 1;
+    const cDates = Object.keys(g.completedCountByDate).sort();
+    if (cDates.length > 14) {
+      for (const old of cDates.slice(0, cDates.length - 14)) {
+        delete g.completedCountByDate[old];
       }
+    }
 
-      const nextRecurring = task.recurrence ? this.spawnNextRecurringTask(task, today) : null;
-      const nextSuffix = nextRecurring
-        ? ` · 🔁 Next: ${formatFriendlyDate(nextRecurring.recurrenceDate || nextRecurring.dueDate)}`
-        : '';
+    const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+    g.recentCompletedTitles = (Array.isArray(g.recentCompletedTitles) ? g.recentCompletedTitles : [])
+      .filter((entry) => entry && (Number(entry.at) || 0) >= cutoff24h);
+    g.recentCompletedTitles.unshift({ title: task.title, at: Date.now() });
+    if (g.recentCompletedTitles.length > 60) {
+      g.recentCompletedTitles = g.recentCompletedTitles.slice(0, 60);
+    }
 
-      this.saveAndRender();
+    if (this.timer.activeTaskId === task.id) {
+      this.timer.activeTaskId = null;
+    }
 
-      if (calc.difficulty === 'spam' || calc.base === 0) {
-        this.showToast(`0🪙 · ${task.aiReason || 'Not eligible for coins'}${nextSuffix}`);
-      } else if (calc.coins === 0 && calc.capped) {
-        this.showToast(`0🪙 · Daily task cap reached — use Focus 🎯 to earn more!${nextSuffix}`);
-      } else if (calc.isWarmingUp) {
-        this.showToast(
-          `+${calc.coins}🪙 (quick check-off · full ${calc.fullCoins}🪙 after ${calc.waitMinutesLeft}m or Focus 🎯)${nextSuffix}`
-        );
-      } else if (calc.capped && calc.capLabel) {
-        this.showToast(`+${calc.coins}🪙 · ${calc.capLabel}${nextSuffix}`);
-      } else {
-        this.showToast(`+${calc.coins}🪙 · ${calc.earlyLabel}${nextSuffix}`);
-      }
-    } else {
-      const refund = Number(task.earnedCoins) || 0;
+    let nextSuffix = '';
+    if (task.recurrence) {
+      // Advance recurring task in-place to its next scheduled date (no duplicate ghost copies)
+      const prevSched = task.recurrenceDate || task.dueDate || '';
+      const baseDate = prevSched && prevSched > today ? prevSched : today;
+      const nextDueDate = computeNextRecurrenceDate(
+        baseDate,
+        task.recurrence,
+        task.recurrenceAnchorDay
+      );
+      task.dueDate = '';
+      task.recurrenceDate = nextDueDate || shiftDateKey(today, 1);
+      task.recurrenceSeriesId = task.recurrenceSeriesId || task.id;
+      task.recurrenceAnchorDay = task.recurrenceAnchorDay || (parseDateKey(baseDate)?.getDate() || null);
+      task.lastCompletedDate = today;
       task.completed = false;
       task.earnedCoins = 0;
-
-      // If unchecking a recurring task, remove the untouched auto-spawned next occurrence
-      if (task.spawnedNextTaskId) {
-        const idx = this.data.tasks.findIndex(
-          (t) => t.id === task.spawnedNextTaskId && !t.completed && (t.focusedSeconds || 0) === 0
-        );
-        if (idx !== -1) {
-          this.data.tasks.splice(idx, 1);
-        }
-        task.spawnedNextTaskId = null;
-      }
-      if (refund > 0 && g) {
-        g.coins = Math.max(0, (g.coins || 0) - refund);
-        g.lifetimeCoins = Math.max(0, (g.lifetimeCoins || 0) - refund);
-        if (g.dailyEarnedByDate && g.dailyEarnedByDate[today]) {
-          g.dailyEarnedByDate[today] = Math.max(0, g.dailyEarnedByDate[today] - refund);
-        }
-        if (g.dailyTaskCoinsByDate && g.dailyTaskCoinsByDate[today]) {
-          g.dailyTaskCoinsByDate[today] = Math.max(0, g.dailyTaskCoinsByDate[today] - refund);
-        }
-        g.history = g.history || [];
-        g.history.unshift({ label: `Unchecked: ${task.title}`, delta: -refund, at: Date.now() });
-      }
-      this.saveAndRender();
-      if (refund > 0) this.showToast(`-${refund}🪙 refunded`);
-    }
-  }
-
-  redeemStoreItem(item) {
-    const g = this.data.gamification;
-    if (!g || g.coins < item.coins) {
-      this.showToast('Not enough coins yet!');
-      return;
-    }
-    g.coins -= item.coins;
-    item.redeemedCount = (item.redeemedCount || 0) + 1;
-    g.history = g.history || [];
-    g.history.unshift({ label: `Redeemed: ${item.name}`, delta: -item.coins, at: Date.now() });
-    if (g.history.length > 50) g.history = g.history.slice(0, 50);
-
-    this.ui.piggyCelebrateUntil = Date.now() + 5000;
-    this.ui.piggyLastMessage = `Enjoy your ${item.name}! 🎉`;
-    if (this.data.settings.soundEnabled) playChime('redeem');
-
-    let loggedBudget = false;
-    const budget = this.data.budget;
-    if (budget && budget.autoLogRewards && Number(item.priceUsd) > 0) {
-      budget.transactions = budget.transactions || [];
-      budget.transactions.unshift({
-        id: uid('tx'),
-        type: 'expense',
-        amount: Math.round(Number(item.priceUsd) * 100) / 100,
-        title: `${item.name} (Reward)`,
-        category: 'fun',
-        date: getTodayKey(),
-        createdAt: Date.now()
-      });
-      loggedBudget = true;
+      task.focusedSeconds = 0;
+      task.reminded = false;
+      task.createdAt = Date.now();
+      nextSuffix = ` · 🔁 Next: ${formatFriendlyDate(task.recurrenceDate)}`;
+    } else {
+      // Auto-delete one-time task immediately on completion
+      this.data.tasks = this.data.tasks.filter((t) => t.id !== task.id);
     }
 
     this.saveAndRender();
-    this.showToast(
-      loggedBudget
-        ? `🎉 Redeemed "${item.name}" · Logged $${Number(item.priceUsd).toFixed(2)} to Budget`
-        : `🎉 Redeemed "${item.name}"!`
-    );
+
+    const undoFn = () => this.undoLastTaskCompletion(undoSnapshot);
+    if (calc.difficulty === 'spam' || calc.base === 0) {
+      this.showToast(`0🪙 · ${task.aiReason || 'Not eligible for coins'}${nextSuffix}`, { actionLabel: 'Undo', onAction: undoFn, duration: 4000 });
+    } else if (calc.coins === 0 && calc.capped) {
+      this.showToast(`0🪙 · Daily task cap reached — use Focus 🎯!${nextSuffix}`, { actionLabel: 'Undo', onAction: undoFn, duration: 4000 });
+    } else if (calc.isWarmingUp) {
+      this.showToast(
+        `+${calc.coins}🪙 (quick check-off · full ${calc.fullCoins}🪙 after ${calc.waitMinutesLeft}m)${nextSuffix}`,
+        { actionLabel: 'Undo', onAction: undoFn, duration: 4000 }
+      );
+    } else if (calc.capped && calc.capLabel) {
+      this.showToast(`+${calc.coins}🪙 · ${calc.capLabel}${nextSuffix}`, { actionLabel: 'Undo', onAction: undoFn, duration: 4000 });
+    } else {
+      this.showToast(`+${calc.coins}🪙 · ${calc.earlyLabel}${nextSuffix}`, { actionLabel: 'Undo', onAction: undoFn, duration: 4000 });
+    }
+  }
+
+  undoLastTaskCompletion(snapshot) {
+    if (!snapshot || !this.data) return;
+    const g = this.data.gamification;
+    const { wasRecurring, taskCopy, taskIndex, awardedCoins, dateKey } = snapshot;
+
+    if (wasRecurring) {
+      const existing = this.data.tasks.find((t) => t.id === taskCopy.id);
+      if (existing) {
+        Object.assign(existing, taskCopy);
+      } else {
+        this.data.tasks.splice(Math.min(taskIndex, this.data.tasks.length), 0, taskCopy);
+      }
+    } else if (!this.data.tasks.some((t) => t.id === taskCopy.id)) {
+      this.data.tasks.splice(Math.min(taskIndex, this.data.tasks.length), 0, taskCopy);
+    }
+
+    if (g) {
+      if (g.completedCountByDate && g.completedCountByDate[dateKey]) {
+        g.completedCountByDate[dateKey] = Math.max(0, Number(g.completedCountByDate[dateKey]) - 1);
+      }
+      if (Array.isArray(g.recentCompletedTitles)) {
+        const rmIdx = g.recentCompletedTitles.findIndex((e) => e && e.title === taskCopy.title);
+        if (rmIdx !== -1) g.recentCompletedTitles.splice(rmIdx, 1);
+      }
+      if (awardedCoins > 0) {
+        g.coins = Math.max(0, (g.coins || 0) - awardedCoins);
+        g.lifetimeCoins = Math.max(0, (g.lifetimeCoins || 0) - awardedCoins);
+        if (g.dailyEarnedByDate && g.dailyEarnedByDate[dateKey]) {
+          g.dailyEarnedByDate[dateKey] = Math.max(0, g.dailyEarnedByDate[dateKey] - awardedCoins);
+        }
+        if (g.dailyTaskCoinsByDate && g.dailyTaskCoinsByDate[dateKey]) {
+          g.dailyTaskCoinsByDate[dateKey] = Math.max(0, g.dailyTaskCoinsByDate[dateKey] - awardedCoins);
+        }
+        g.history = g.history || [];
+        g.history.unshift({ label: `Undid: ${taskCopy.title}`, delta: -awardedCoins, at: Date.now() });
+      }
+    }
+
+    this.saveAndRender();
+    this.showToast(awardedCoins > 0 ? `↩ Restored task (-${awardedCoins}🪙)` : '↩ Restored task');
   }
 
   // =========================================================================
@@ -1390,7 +1408,7 @@ class TopPlannerApp {
   deliverOrHoldNotification({ title, body, chimeKind = 'reminder' }) {
     if (this.isSilencingNotifications()) {
       this.heldNotifications.push({ title, body, at: Date.now() });
-      if (this.ui.activeTab === 'focus' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+      if (this.ui.activeTab === 'focus' && !this.ui.showingSettings) {
         this.render();
       }
       return;
@@ -1425,7 +1443,7 @@ class TopPlannerApp {
     this.dndStatus = status || this.dndStatus;
     if (status?.hasOn && !fb.dndShortcutOn) fb.dndShortcutOn = status.onName;
     if (status?.hasOff && !fb.dndShortcutOff) fb.dndShortcutOff = status.offName;
-    if (this.ui.activeTab === 'focus' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+    if (this.ui.activeTab === 'focus' && !this.ui.showingSettings) {
       this.render();
     }
     return this.dndStatus;
@@ -1620,7 +1638,6 @@ class TopPlannerApp {
   // Google Calendar Sync Helpers
   // =========================================================================
   openGoogleCalendarSettings() {
-    this.ui.showingPiggyStore = false;
     this.ui.showingSettings = true;
     this.ui.settingsSection = 'gcal';
     this.render();
@@ -1737,7 +1754,7 @@ class TopPlannerApp {
   checkReminders() {
     if (!this.data) return;
     if (this.rollOverRecurringTasks(true)) {
-      if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+      if (this.ui.activeTab === 'tasks' && !this.ui.showingSettings) {
         this.render();
       }
     }
@@ -1816,13 +1833,30 @@ class TopPlannerApp {
     this.els.modalBody.innerHTML = '';
   }
 
-  showToast(message) {
-    this.els.toast.textContent = message;
-    this.els.toast.classList.remove('hidden');
+  showToast(message, options = {}) {
+    const { actionLabel = '', onAction = null, duration = 2200 } = options || {};
     clearTimeout(this.toastTimer);
+    if (actionLabel && typeof onAction === 'function') {
+      this.els.toast.classList.add('interactive');
+      this.els.toast.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" class="toast-action-btn">${escapeHtml(actionLabel)}</button>
+      `;
+      this.els.toast.querySelector('.toast-action-btn')?.addEventListener('click', () => {
+        clearTimeout(this.toastTimer);
+        this.els.toast.classList.add('hidden');
+        this.els.toast.classList.remove('interactive');
+        onAction();
+      });
+    } else {
+      this.els.toast.classList.remove('interactive');
+      this.els.toast.textContent = message;
+    }
+    this.els.toast.classList.remove('hidden');
     this.toastTimer = setTimeout(() => {
       this.els.toast.classList.add('hidden');
-    }, 2100);
+      this.els.toast.classList.remove('interactive');
+    }, duration);
   }
 }
 

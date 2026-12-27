@@ -290,7 +290,7 @@ function renderDailySparklineSVG(monthTxs, monthKey) {
 
 export function renderBudgetView(container, app) {
   const { data, ui } = app;
-  const budget = data.budget || { monthlyLimit: 200, autoLogRewards: true, transactions: [] };
+  const budget = data.budget || { monthlyLimit: 200, transactions: [] };
   data.budget = budget;
 
   const monthKey = ui.budgetMonth || getCurrentMonthKey();

@@ -43,7 +43,7 @@ export function renderSettingsView(container, app) {
     cloud: '👤 Account & Cloud Sync',
     gcal: '📅 Google Calendar',
     projects: '📁 Projects & Categories',
-    appearance: '🎨 Appearance',
+    appearance: '🎨 Appearance & Top Bar',
     pomodoro: '🍅 Pomodoro & Focus',
     behavior: '⌨️ Behavior & Shortcuts',
     data: '💾 Data & App'
@@ -86,6 +86,7 @@ function renderSettingsMenu(container, app) {
   else if (syncedCount > 0) gcalSub = `${syncedCount} events merged`;
 
   const themeLabel = s.theme ? s.theme.charAt(0).toUpperCase() + s.theme.slice(1) : 'System';
+  const visibleTabsCount = app.getVisibleTabs ? app.getVisibleTabs().length : 6;
   const fb = s.focusBlocker || { enabled: true, silenceNotifications: true };
   s.pomodoro.focus = clampFocusMinutes(s.pomodoro.focus);
   const pomoSub = `${s.pomodoro.focus}m / ${s.pomodoro.shortBreak}m / ${s.pomodoro.longBreak}m · +${calculateFocusCoins(s.pomodoro.focus)}🪙`;
@@ -111,7 +112,7 @@ function renderSettingsMenu(container, app) {
     { id: 'cloud', icon: '👤', color: '#38bdf8', title: 'Account & Cloud Sync', sub: cloudSub },
     { id: 'gcal', icon: '📅', color: '#4285f4', title: 'Google Calendar', sub: gcalSub },
     { id: 'projects', icon: '📁', color: '#8b5cf6', title: 'Projects & Categories', sub: `${data.projects.length} project${data.projects.length === 1 ? '' : 's'}` },
-    { id: 'appearance', icon: '🎨', color: '#ec4899', title: 'Appearance', sub: `${themeLabel} theme · Custom accent` },
+    { id: 'appearance', icon: '🎨', color: '#ec4899', title: 'Appearance & Top Bar', sub: `${themeLabel} theme · ${visibleTabsCount} tabs shown` },
     { id: 'pomodoro', icon: '🍅', color: '#ef4444', title: 'Pomodoro & Focus', sub: pomoSub },
     { id: 'behavior', icon: '⌨️', color: '#10b981', title: 'Behavior & Shortcuts', sub: behaviorSub },
     { id: 'data', icon: '💾', color: '#f59e0b', title: 'Data & App', sub: dataSub }
@@ -797,7 +798,19 @@ function renderProjectsSection(container, app) {
 
 function renderAppearanceSection(container, app) {
   const s = app.data.settings;
+  const visibleTabs = app.getVisibleTabs ? app.getVisibleTabs() : ['piggy', 'tasks', 'schedule', 'focus', 'budget', 'notes'];
+  const visibleSet = new Set(visibleTabs);
+  const TAB_META = [
+    { id: 'piggy', icon: '👤', name: 'Piggy Profile', desc: 'Shop, Daily Deals, Closet, Ranks & Coins' },
+    { id: 'tasks', icon: '✓', name: 'Tasks', desc: 'Daily to-dos, AI coins & recurring habits' },
+    { id: 'schedule', icon: '📅', name: 'Schedule', desc: 'Time blocks & Google Calendar timeline' },
+    { id: 'focus', icon: '⏱', name: 'Focus', desc: 'Pomodoro timer & Focus Shield' },
+    { id: 'budget', icon: '💵', name: 'Budget', desc: 'Monthly spending & transactions' },
+    { id: 'notes', icon: '📝', name: 'Notes', desc: 'Quick scratchpad & saved notes' }
+  ];
+
   container.innerHTML = `
+    <div class="section-label" style="margin-top:0;">Theme & Accent</div>
     <div class="settings-group">
       <div class="settings-row">
         <div>
@@ -828,6 +841,25 @@ function renderAppearanceSection(container, app) {
         </div>
       </div>
     </div>
+
+    <div class="section-label">Top Navigation Bar</div>
+    <div class="settings-group">
+      <div class="settings-desc" style="margin-bottom:6px;">
+        Choose which tabs appear in the top bar (at least one must stay visible).
+      </div>
+      ${TAB_META.map((tab) => `
+        <div class="settings-row">
+          <div>
+            <div class="settings-label">${tab.icon} ${escapeHtml(tab.name)}</div>
+            <div class="settings-desc">${escapeHtml(tab.desc)}</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" class="set-visible-tab" data-tab-toggle="${tab.id}" ${visibleSet.has(tab.id) ? 'checked' : ''} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      `).join('')}
+    </div>
   `;
 
   container.querySelector('#set-theme').addEventListener('change', (e) => {
@@ -840,6 +872,25 @@ function renderAppearanceSection(container, app) {
     btn.addEventListener('click', () => {
       s.accent = btn.dataset.accent;
       app.applyTheme();
+      app.saveAndRender();
+    });
+  });
+
+  container.querySelectorAll('.set-visible-tab').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const checkedTabs = [...container.querySelectorAll('.set-visible-tab')]
+        .filter((el) => el.checked)
+        .map((el) => el.dataset.tabToggle);
+      if (checkedTabs.length === 0) {
+        cb.checked = true;
+        app.showToast('Keep at least one tab in the top bar');
+        return;
+      }
+      s.visibleTabs = checkedTabs;
+      if (!checkedTabs.includes(app.ui.activeTab)) {
+        app.ui.activeTab = checkedTabs[0];
+      }
+      app.updateFooterHint();
       app.saveAndRender();
     });
   });
@@ -1083,8 +1134,7 @@ function renderDataSection(container, app) {
         <button id="btn-import" class="btn btn-sm" style="flex:1;">↑ Import Backup</button>
       </div>
       <div style="display:flex; gap:6px; padding-top:4px; border-top:1px solid var(--border);">
-        <button id="btn-reset-data" class="btn btn-sm" style="flex:1;">Reset Starter Data</button>
-        <button id="btn-quit-app" class="btn btn-danger btn-sm" style="flex:1;">Quit Planner</button>
+        <button id="btn-quit-app" class="btn btn-danger btn-sm" style="width:100%;">Quit Planner</button>
       </div>
     </div>
   `;
@@ -1119,15 +1169,6 @@ function renderDataSection(container, app) {
       app.render();
       app.showToast('Backup imported');
     }
-  });
-
-  container.querySelector('#btn-reset-data').addEventListener('click', async () => {
-    const fresh = await window.plannerAPI.resetData();
-    app.data = fresh;
-    app.applyTheme();
-    app.resetTimer(false);
-    app.render();
-    app.showToast('Starter data restored');
   });
 
   container.querySelector('#btn-quit-app').addEventListener('click', () => {

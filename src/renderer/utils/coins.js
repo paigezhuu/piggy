@@ -267,12 +267,3 @@ export function getPiggyLevelInfo(lifetimeCoins = 0) {
   const toNext = Math.max(0, current.max - lifetimeCoins);
   return { ...current, progress, toNext };
 }
-
-export function estimateDailyPace(gamification) {
-  const map = (gamification && gamification.dailyEarnedByDate) || {};
-  const activeDays = Object.values(map).filter((v) => Number(v) > 0);
-  if (activeDays.length === 0) return 75;
-  const recent = activeDays.slice(-7);
-  const avg = recent.reduce((sum, n) => sum + Number(n), 0) / recent.length;
-  return Math.max(40, Math.min(200, Math.round(avg)));
-}

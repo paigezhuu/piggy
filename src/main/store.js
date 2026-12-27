@@ -114,6 +114,8 @@ function createDefaultData() {
       lastActiveDate: '',
       dailyEarnedByDate: {},
       dailyTaskCoinsByDate: {},
+      completedCountByDate: {},
+      recentCompletedTitles: [],
       claimedHolidayGifts: {},
       unlockedItems: ['color_pink'],
       itemCounts: { color_pink: 1 },
@@ -127,46 +129,10 @@ function createDefaultData() {
         color: 'color_pink',
         aura: ''
       },
-      storeItems: [
-        {
-          id: 'item_boba',
-          name: 'Boba Tea or Iced Coffee',
-          icon: '🧋',
-          priceUsd: 7,
-          coins: 65,
-          repeatable: true,
-          redeemedCount: 0,
-          tier: 'Quick Treat',
-          reasoning: 'At $7.00, 65 coins is ~1 productive day — a sweet daily reward!'
-        },
-        {
-          id: 'item_game',
-          name: '45 Min Guilt-Free Gaming',
-          icon: '🎮',
-          priceUsd: 0,
-          coins: 50,
-          repeatable: true,
-          redeemedCount: 0,
-          tier: 'Quick Treat',
-          reasoning: 'Earnable after finishing 2–3 solid tasks.'
-        },
-        {
-          id: 'item_book',
-          name: 'New Book or Vinyl',
-          icon: '📖',
-          priceUsd: 22,
-          coins: 190,
-          repeatable: false,
-          redeemedCount: 0,
-          tier: 'Mid Reward',
-          reasoning: 'At $22.00, 190 coins takes ~2.5 days of consistent progress.'
-        }
-      ],
       history: []
     },
     budget: {
       monthlyLimit: 200,
-      autoLogRewards: true,
       transactions: []
     },
     syncedEvents: [],
@@ -182,6 +148,7 @@ function createDefaultData() {
       showTrayCount: false,
       soundEnabled: true,
       launchAtLogin: false,
+      visibleTabs: ['piggy', 'tasks', 'schedule', 'focus', 'budget', 'notes'],
       pomodoro: {
         focus: 25,
         shortBreak: 5,
@@ -223,6 +190,12 @@ function mergeWithDefaults(parsed) {
       ...(parsed.gamification || {}),
       dailyEarnedByDate: (parsed.gamification && parsed.gamification.dailyEarnedByDate) || {},
       dailyTaskCoinsByDate: (parsed.gamification && parsed.gamification.dailyTaskCoinsByDate) || {},
+      completedCountByDate: (parsed.gamification && parsed.gamification.completedCountByDate && typeof parsed.gamification.completedCountByDate === 'object')
+        ? parsed.gamification.completedCountByDate
+        : {},
+      recentCompletedTitles: Array.isArray(parsed.gamification && parsed.gamification.recentCompletedTitles)
+        ? parsed.gamification.recentCompletedTitles
+        : [],
       claimedHolidayGifts: (parsed.gamification && parsed.gamification.claimedHolidayGifts && typeof parsed.gamification.claimedHolidayGifts === 'object')
         ? parsed.gamification.claimedHolidayGifts
         : {},
@@ -245,9 +218,6 @@ function mergeWithDefaults(parsed) {
         ...defaults.gamification.equipped,
         ...((parsed.gamification && parsed.gamification.equipped) || {})
       },
-      storeItems: Array.isArray(parsed.gamification && parsed.gamification.storeItems)
-        ? parsed.gamification.storeItems
-        : defaults.gamification.storeItems,
       history: Array.isArray(parsed.gamification && parsed.gamification.history)
         ? parsed.gamification.history
         : []
@@ -256,9 +226,6 @@ function mergeWithDefaults(parsed) {
       monthlyLimit: typeof (parsed.budget && parsed.budget.monthlyLimit) === 'number'
         ? parsed.budget.monthlyLimit
         : defaults.budget.monthlyLimit,
-      autoLogRewards: typeof (parsed.budget && parsed.budget.autoLogRewards) === 'boolean'
-        ? parsed.budget.autoLogRewards
-        : defaults.budget.autoLogRewards,
       transactions: Array.isArray(parsed.budget && parsed.budget.transactions)
         ? parsed.budget.transactions
         : []
@@ -274,6 +241,13 @@ function mergeWithDefaults(parsed) {
     settings: {
       ...defaults.settings,
       ...(parsed.settings || {}),
+      visibleTabs: (() => {
+        const allowed = new Set(defaults.settings.visibleTabs);
+        const raw = parsed.settings && Array.isArray(parsed.settings.visibleTabs)
+          ? parsed.settings.visibleTabs.filter((t) => allowed.has(t))
+          : defaults.settings.visibleTabs;
+        return raw.length > 0 ? [...new Set(raw)] : defaults.settings.visibleTabs;
+      })(),
       pomodoro: {
         ...defaults.settings.pomodoro,
         ...((parsed.settings && parsed.settings.pomodoro) || {}),

@@ -18,7 +18,6 @@ const store = require('./store');
 const gcal = require('./gcal');
 const { SpotifyController } = require('./spotify');
 const { FocusBlocker } = require('./focusBlocker');
-const coinBalancer = require('./coinBalancer');
 const { FirebaseSyncService } = require('./firebaseSync');
 const { UpdateChecker, markOtaBootHealthy } = require('./updater');
 const { TaskValuator } = require('./taskValuator');
@@ -304,14 +303,6 @@ function setupIPC() {
     }
   });
 
-  ipcMain.handle('planner:reset', () => {
-    const fresh = store.createDefaultData();
-    store.saveData(fresh);
-    return fresh;
-  });
-
-  ipcMain.handle('planner:data-path', () => store.getDataFilePath());
-
   ipcMain.handle('planner:notify', (_event, { title, body, silent }) => {
     if (!Notification.isSupported()) return { ok: false };
     const notif = new Notification({
@@ -403,15 +394,6 @@ function setupIPC() {
 
   ipcMain.handle('gcal:update-prefs', (_event, prefs) => {
     return gcal.updateCalendarPrefs(prefs || {});
-  });
-
-  ipcMain.handle('gcal:list-calendars', async () => {
-    try {
-      const calendars = await gcal.listCalendars();
-      return { ok: true, calendars };
-    } catch (err) {
-      return { ok: false, error: err.message };
-    }
   });
 
   ipcMain.handle('gcal:list-events', async (_event, range) => {
@@ -506,17 +488,7 @@ function setupIPC() {
     return await focusBlocker.installDndShortcut(which);
   });
 
-  // Piggy Bank Reward Store AI Price Balancer IPC
-  ipcMain.handle('rewards:ai-status', () => coinBalancer.getAIConfigStatus());
-
-  ipcMain.handle('rewards:save-ai-key', (_event, { apiKey }) => {
-    return coinBalancer.saveAIConfig({ geminiApiKey: apiKey });
-  });
-
-  ipcMain.handle('rewards:balance-item', async (_event, payload) => {
-    return await coinBalancer.balanceRewardItem(payload || {});
-  });
-
+  // Automatic AI Task Coin Valuation IPC
   ipcMain.handle('tasks:evaluate', async (_event, payload) => {
     if (!taskValuator) return { difficulty: 'medium', baseCoins: 20, minMinutes: 10, reason: 'Standard task', source: 'local-ai' };
     return await taskValuator.evaluateTask(payload || {});

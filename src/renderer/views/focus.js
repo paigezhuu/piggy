@@ -44,7 +44,14 @@ export function renderFocusView(container, app) {
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progress);
 
-  const openTasks = data.tasks.filter((t) => !t.completed);
+  const openTasks = data.tasks.filter((t) => {
+    if (t.completed) return false;
+    if (t.recurrence) {
+      const sched = t.recurrenceDate || t.dueDate || '';
+      return !sched || sched <= today;
+    }
+    return true;
+  });
   const activeTask = data.tasks.find((t) => t.id === timer.activeTaskId);
   const cyclesGoal = pomo.cyclesBeforeLong || 4;
   const completedInCycle = sessionsToday % cyclesGoal;

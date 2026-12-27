@@ -36,27 +36,41 @@ export function renderTasksView(container, app) {
 
   const projectsById = Object.fromEntries(data.projects.map((p) => [p.id, p]));
 
+  // Normalize any legacy filter value ('upcoming' or 'done') -> 'today'
+  if (!['today', 'all', 'recurring'].includes(ui.taskFilter)) {
+    ui.taskFilter = 'today';
+  }
+
+  const recurringCount = data.tasks.filter((t) => {
+    if (t.completed || !t.recurrence) return false;
+    if (ui.selectedProject !== 'all' && t.projectId !== ui.selectedProject) return false;
+    return true;
+  }).length;
+
   // Filter tasks
   const filtered = data.tasks.filter((task) => {
+    if (task.completed) return false;
     if (ui.selectedProject !== 'all' && task.projectId !== ui.selectedProject) {
       return false;
     }
     const effDate = getEffectiveTaskDate(task);
+    if (ui.taskFilter === 'recurring') {
+      return Boolean(task.recurrence);
+    }
     if (ui.taskFilter === 'today') {
-      return !task.completed && (!effDate || effDate <= today);
+      // Active today: one-time due today/overdue/undated + recurring scheduled for today
+      return !effDate || effDate <= today;
     }
-    if (ui.taskFilter === 'upcoming') {
-      return !task.completed && effDate && effDate > today;
-    }
-    if (ui.taskFilter === 'done') {
-      return task.completed;
+    // 'all': all active one-time tasks + recurring tasks currently active today
+    // (already-completed-for-today recurring tasks live cleanly in the Recurring manager)
+    if (task.recurrence && effDate && effDate > today) {
+      return false;
     }
     return true;
   });
 
-  // Sort: incomplete first, overdue/earlier due date first, then priority, then newest
+  // Sort: earlier date first, then priority, then newest
   filtered.sort((a, b) => {
-    if (a.completed !== b.completed) return a.completed ? 1 : -1;
     const dateA = getEffectiveTaskDate(a) || '9999-99-99';
     const dateB = getEffectiveTaskDate(b) || '9999-99-99';
     if (dateA !== dateB) return dateA.localeCompare(dateB);
@@ -93,6 +107,7 @@ export function renderTasksView(container, app) {
   const christmasGift = app.getActiveChristmasGift ? app.getActiveChristmasGift() : null;
   const isQuickRecurring = Boolean(ui.quickRepeat);
   const isQuickUndated = Boolean(ui.quickNoDue || isQuickRecurring);
+  const isQuickExpanded = Boolean(ui.quickAddExpanded);
 
   container.innerHTML = `
     ${christmasGift && !christmasGift.claimed ? `
@@ -128,7 +143,7 @@ export function renderTasksView(container, app) {
     </div>
 
     <!-- Quick Add Card -->
-    <form id="quick-add-form" class="quick-add-card">
+    <form id="quick-add-form" class="quick-add-card ${isQuickExpanded ? 'expanded' : ''}">
       <div class="quick-add-row">
         <input
           id="quick-task-input"
@@ -139,7 +154,7 @@ export function renderTasksView(container, app) {
         />
         <button type="submit" class="btn btn-primary btn-sm">Add</button>
       </div>
-      <div class="quick-add-meta">
+      <div id="quick-add-meta" class="quick-add-meta ${isQuickExpanded ? '' : 'hidden'}">
         <select id="quick-task-project" class="mini-select" title="Project / Category">
           ${data.projects.map((p) => `
             <option value="${escapeHtml(p.id)}" ${p.id === defaultProject ? 'selected' : ''}>
@@ -209,23 +224,18 @@ export function renderTasksView(container, app) {
     <!-- Status Filter Row -->
     <div class="filter-row">
       <div class="status-pills">
-        ${[
-          ['today', 'Today'],
-          ['upcoming', 'Upcoming'],
-          ['all', 'All'],
-          ['done', 'Done']
-        ].map(([key, label]) => `
-          <button class="status-pill ${ui.taskFilter === key ? 'active' : ''}" data-status="${key}">
-            ${label}
-          </button>
-        `).join('')}
+        <button class="status-pill ${ui.taskFilter === 'today' ? 'active' : ''}" data-status="today">
+          Today
+        </button>
+        <button class="status-pill ${ui.taskFilter === 'all' ? 'active' : ''}" data-status="all">
+          All
+        </button>
+        <button class="status-pill ${ui.taskFilter === 'recurring' ? 'active' : ''}" data-status="recurring" title="Manage, edit, or delete all recurring tasks">
+          🔁 Recurring${recurringCount > 0 ? ` (${recurringCount})` : ''}
+        </button>
       </div>
 
-      ${ui.taskFilter === 'done' && filtered.length > 0 ? `
-        <button id="btn-clear-done" class="btn btn-sm">Clear done</button>
-      ` : `
-        <span style="font-size:11px; color: var(--text-muted);">${filtered.length} item${filtered.length === 1 ? '' : 's'}</span>
-      `}
+      <span style="font-size:11px; color: var(--text-muted);">${filtered.length} item${filtered.length === 1 ? '' : 's'}</span>
     </div>
 
     <!-- Task List -->
@@ -245,31 +255,34 @@ export function renderTasksView(container, app) {
 
       ${filtered.length === 0 ? `
         <div class="empty-state">
-          <div class="empty-state-icon">${ui.taskFilter === 'done' ? '✨' : '🎉'}</div>
-          <p>${ui.taskFilter === 'done' ? 'No completed tasks yet.' : 'All clear! Add a task above to get started.'}</p>
+          <div class="empty-state-icon">${ui.taskFilter === 'recurring' ? '🔁' : '🎉'}</div>
+          <p>${ui.taskFilter === 'recurring'
+            ? 'No recurring tasks yet. Pick Daily, Weekly, or Monthly in Quick Add above!'
+            : 'All clear! Add a task above to get started.'}</p>
         </div>
       ` : filtered.map((task) => {
         const proj = projectsById[task.projectId];
-        const overdue = !task.completed && !task.recurrence && isOverdue(task.dueDate);
+        const overdue = !task.recurrence && isOverdue(task.dueDate);
         const nextRecurDate = task.recurrence ? (task.recurrenceDate || task.dueDate || '') : '';
+        const isRecurringDoneToday = Boolean(task.recurrence && nextRecurDate && nextRecurDate > today);
         const expanded = ui.expandedTaskId === task.id;
         const earnedTaskToday = app.getTodayTaskCoinsEarned ? app.getTodayTaskCoinsEarned() : 0;
         const coinCalc = calculateTaskCoins(task, { earnedTaskCoinsToday: earnedTaskToday });
         const diffMeta = DIFFICULTY_META[coinCalc.difficulty] || DIFFICULTY_META.medium;
-        const displayCoins = task.completed
-          ? (Number(task.earnedCoins) || 0)
-          : coinCalc.fullCoins;
+        const displayCoins = coinCalc.fullCoins;
         const coinTagHtml = task.aiEvaluating
           ? `<span class="meta-tag coin-tag ai-scoring">✨ Scoring…</span>`
           : coinCalc.difficulty === 'spam' || coinCalc.base === 0
             ? `<span class="meta-tag coin-tag flagged" title="${escapeHtml(coinCalc.breakdown)}">🚫 0🪙</span>`
-            : `<span class="meta-tag coin-tag ${!task.completed && coinCalc.isWarmingUp ? 'warming' : ''}" title="${escapeHtml(coinCalc.breakdown)}">${diffMeta.icon} +${displayCoins}🪙${!task.completed && coinCalc.isWarmingUp ? ' ⏳' : ''}</span>`;
+            : `<span class="meta-tag coin-tag ${coinCalc.isWarmingUp ? 'warming' : ''}" title="${escapeHtml(coinCalc.breakdown)}">${diffMeta.icon} +${displayCoins}🪙${coinCalc.isWarmingUp ? ' ⏳' : ''}</span>`;
         return `
-          <div class="task-card ${task.completed ? 'completed' : ''}" style="--priority-color: ${PRIORITY_COLORS[task.priority] || '#6366f1'}" data-task-id="${escapeHtml(task.id)}">
+          <div class="task-card ${isRecurringDoneToday ? 'recur-waiting' : ''}" style="--priority-color: ${PRIORITY_COLORS[task.priority] || '#6366f1'}" data-task-id="${escapeHtml(task.id)}">
             <div class="task-main">
-              <button class="task-check ${task.completed ? 'checked' : ''}" data-action="toggle" title="Toggle complete">
-                ${task.completed ? '✓' : ''}
-              </button>
+              ${isRecurringDoneToday ? `
+                <span class="task-check checked recur-done-mark" title="Completed for today — returns ${escapeHtml(formatFriendlyDate(nextRecurDate))}">✓</span>
+              ` : `
+                <button class="task-check" data-action="toggle" title="Complete task"></button>
+              `}
 
               <div class="task-body" data-action="expand">
                 <div class="task-title">${escapeHtml(task.title)}</div>
@@ -284,9 +297,16 @@ export function renderTasksView(container, app) {
                     <span class="meta-tag" title="Recurring task (undated · full 100% coin rate)">
                       ∞ Undated
                     </span>
-                    <span class="meta-tag recur-tag" title="Repeats ${escapeHtml(getRecurrenceLabel(task.recurrence, false))}${nextRecurDate && nextRecurDate > today ? ` · Next: ${escapeHtml(formatFriendlyDate(nextRecurDate))}` : ''}">
+                    <span class="meta-tag recur-tag" title="Repeats ${escapeHtml(getRecurrenceLabel(task.recurrence, false))}">
                       🔁 ${escapeHtml(getRecurrenceLabel(task.recurrence, true))}
                     </span>
+                    ${ui.taskFilter === 'recurring' ? `
+                      <span class="meta-tag ${isRecurringDoneToday ? 'recur-next-tag' : 'recur-active-tag'}">
+                        ${isRecurringDoneToday
+                          ? `✓ Next: ${escapeHtml(formatFriendlyDate(nextRecurDate))}`
+                          : '● Active today'}
+                      </span>
+                    ` : ''}
                   ` : task.dueDate ? `
                     <span class="meta-tag ${overdue ? 'overdue' : ''}">
                       ${overdue ? '⚠ ' : ''}${escapeHtml(formatFriendlyDate(task.dueDate))}
@@ -309,12 +329,12 @@ export function renderTasksView(container, app) {
               </div>
 
               <div class="task-actions">
-                ${!task.completed ? `
+                ${!isRecurringDoneToday ? `
                   <button class="tiny-btn" data-action="focus" title="Start Focus Timer on this task">🎯</button>
                   <button class="tiny-btn" data-action="schedule" title="Add to Today's Schedule">🕒</button>
                 ` : ''}
                 <button class="tiny-btn" data-action="edit" title="Edit task">✎</button>
-                <button class="tiny-btn danger" data-action="delete" title="Delete task">✕</button>
+                <button class="tiny-btn danger" data-action="delete" title="${task.recurrence ? 'Delete recurring task permanently' : 'Delete task'}">✕</button>
               </div>
             </div>
           </div>
@@ -336,9 +356,54 @@ export function renderTasksView(container, app) {
     app.openPiggyStore();
   });
 
+  // Quick Add expand on click/focus, collapse when clicking outside while empty
+  const quickFormEl = container.querySelector('#quick-add-form');
+  const quickMetaEl = container.querySelector('#quick-add-meta');
+  const quickInputEl = container.querySelector('#quick-task-input');
+
+  const expandQuickAdd = () => {
+    if (ui.quickAddExpanded) return;
+    ui.quickAddExpanded = true;
+    quickFormEl?.classList.add('expanded');
+    quickMetaEl?.classList.remove('hidden');
+  };
+
+  const collapseQuickAdd = () => {
+    if (!ui.quickAddExpanded) return;
+    ui.quickAddExpanded = false;
+    quickFormEl?.classList.remove('expanded');
+    quickMetaEl?.classList.add('hidden');
+  };
+
+  quickInputEl?.addEventListener('focus', expandQuickAdd);
+  quickFormEl?.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button[type="submit"]') && !quickInputEl?.value.trim()) {
+      expandQuickAdd();
+      quickInputEl?.focus();
+      return;
+    }
+    expandQuickAdd();
+  });
+
+  if (app._quickAddOutsideHandler) {
+    document.removeEventListener('mousedown', app._quickAddOutsideHandler);
+  }
+  app._quickAddOutsideHandler = (e) => {
+    if (!quickFormEl || !document.body.contains(quickFormEl)) {
+      document.removeEventListener('mousedown', app._quickAddOutsideHandler);
+      app._quickAddOutsideHandler = null;
+      return;
+    }
+    if (!quickFormEl.contains(e.target) && !(quickInputEl && quickInputEl.value.trim())) {
+      collapseQuickAdd();
+    }
+  };
+  document.addEventListener('mousedown', app._quickAddOutsideHandler);
+
   // Quick Add repeat change: recurring tasks are automatically undated
   container.querySelector('#quick-task-repeat')?.addEventListener('change', (e) => {
     const titleVal = container.querySelector('#quick-task-input')?.value || '';
+    ui.quickAddExpanded = true;
     ui.quickRepeat = e.target.value || '';
     app.render();
     const nextInput = container.querySelector('#quick-task-input');
@@ -352,6 +417,7 @@ export function renderTasksView(container, app) {
   container.querySelector('#quick-task-nodue')?.addEventListener('click', () => {
     if (ui.quickRepeat) return;
     const titleVal = container.querySelector('#quick-task-input')?.value || '';
+    ui.quickAddExpanded = true;
     ui.quickNoDue = !ui.quickNoDue;
     app.render();
     const nextInput = container.querySelector('#quick-task-input');
@@ -362,12 +428,16 @@ export function renderTasksView(container, app) {
   });
 
   // Quick Add submit
-  const form = container.querySelector('#quick-add-form');
+  const form = quickFormEl;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const titleInput = container.querySelector('#quick-task-input');
     const title = titleInput.value.trim();
-    if (!title) return;
+    if (!title) {
+      expandQuickAdd();
+      titleInput.focus();
+      return;
+    }
 
     const projectId = container.querySelector('#quick-task-project').value;
     const priority = container.querySelector('#quick-task-priority').value;
@@ -404,6 +474,7 @@ export function renderTasksView(container, app) {
     };
 
     ui.quickRepeat = '';
+    ui.quickAddExpanded = false;
     data.tasks.unshift(newTask);
     app.saveAndRender();
     app.evaluateTaskWithAI(newTask);
@@ -412,8 +483,6 @@ export function renderTasksView(container, app) {
         ? `🔁 ${getRecurrenceLabel(recurrence, true)} task added · AI scoring coins…`
         : 'Task added · AI scoring coins…'
     );
-    const nextInput = container.querySelector('#quick-task-input');
-    if (nextInput) nextInput.focus();
   });
 
   // Project filter chips
@@ -431,16 +500,6 @@ export function renderTasksView(container, app) {
       app.render();
     });
   });
-
-  // Clear done button
-  const clearDone = container.querySelector('#btn-clear-done');
-  if (clearDone) {
-    clearDone.addEventListener('click', () => {
-      data.tasks = data.tasks.filter((t) => !t.completed);
-      app.saveAndRender();
-      app.showToast('Cleared completed tasks');
-    });
-  }
 
   // Task item interactions
   container.querySelectorAll('.task-card').forEach((card) => {
@@ -465,9 +524,11 @@ export function renderTasksView(container, app) {
         } else if (action === 'edit') {
           openTaskEditModal(task, app);
         } else if (action === 'delete') {
+          const wasRecurring = Boolean(task.recurrence);
           data.tasks = data.tasks.filter((t) => t.id !== taskId);
+          if (app.timer?.activeTaskId === taskId) app.timer.activeTaskId = null;
           app.saveAndRender();
-          app.showToast('Task deleted');
+          app.showToast(wasRecurring ? '🔁 Recurring task deleted' : 'Task deleted');
         }
       });
     });
@@ -589,10 +650,12 @@ export function openTaskEditModal(task, app) {
 
     body.querySelector('#et-cancel').addEventListener('click', () => app.closeModal());
     body.querySelector('#et-delete').addEventListener('click', () => {
+      const wasRecurring = Boolean(task.recurrence);
       data.tasks = data.tasks.filter((t) => t.id !== task.id);
+      if (app.timer?.activeTaskId === task.id) app.timer.activeTaskId = null;
       app.closeModal();
       app.saveAndRender();
-      app.showToast('Task deleted');
+      app.showToast(wasRecurring ? '🔁 Recurring task deleted' : 'Task deleted');
     });
 
     form.addEventListener('submit', (e) => {

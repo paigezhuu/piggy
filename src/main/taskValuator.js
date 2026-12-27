@@ -1,5 +1,4 @@
 const { getAI, getGenerativeModel, GoogleAIBackend, Schema } = require('firebase/ai');
-const { loadAIConfig } = require('./coinBalancer');
 
 const AI_LOGIC_MODEL = 'gemini-3.5-flash-lite';
 
@@ -364,42 +363,7 @@ class TaskValuator {
       }
     }
 
-    // 3. Try optional user-configured Gemini API key if present
-    const cfg = loadAIConfig();
-    if (cfg && cfg.geminiApiKey) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`;
-        const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 5500);
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.15,
-                responseMimeType: 'application/json'
-              }
-            })
-          });
-          if (res.ok) {
-            const json = await res.json();
-            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            const parsed = JSON.parse(text);
-            return {
-              ...sanitizeAIResult(parsed, fallback),
-              source: 'gemini-api'
-            };
-          }
-        } finally {
-          clearTimeout(tid);
-        }
-      } catch (_) {}
-    }
-
-    // 4. Seamless smart local fallback
+    // 3. Seamless smart local fallback
     return fallback;
   }
 }

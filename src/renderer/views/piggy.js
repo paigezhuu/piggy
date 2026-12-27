@@ -319,11 +319,15 @@ export function renderPiggyView(container, app) {
     speech = `+${earnedToday}🪙 earned today · ${lvl.toNext > 0 ? `${lvl.toNext}🪙 to Lv.${lvl.level + 1}` : 'Max level!'}`;
   }
 
+  const piggyInBar = app.getVisibleTabs ? app.getVisibleTabs().includes('piggy') : true;
+
   container.innerHTML = `
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-      <strong style="font-size:13.5px;">🐷 ${escapeHtml(g.piggyName || 'Piggie')}’s Shop & Closet</strong>
-      <button id="btn-back-piggy" class="btn btn-sm">← Back</button>
-    </div>
+    ${!piggyInBar ? `
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <strong style="font-size:13.5px;">🐷 ${escapeHtml(g.piggyName || 'Piggie')}’s Shop & Closet</strong>
+        <button id="btn-back-piggy" class="btn btn-sm">← Back</button>
+      </div>
+    ` : ''}
 
     <!-- Customizable Pig Hero -->
     <div class="piggy-hero">
@@ -726,9 +730,9 @@ export function renderPiggyView(container, app) {
   `;
 
   // Navigation & actions
-  container.querySelector('#btn-back-piggy').addEventListener('click', () => {
-    app.ui.showingPiggyStore = false;
-    app.render();
+  container.querySelector('#btn-back-piggy')?.addEventListener('click', () => {
+    const firstTab = (app.getVisibleTabs && app.getVisibleTabs()[0]) || 'tasks';
+    app.switchTab(firstTab);
   });
 
   container.querySelector('#btn-rename-piggy').addEventListener('click', () => {

@@ -5,8 +5,6 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   saveData: (data) => ipcRenderer.invoke('planner:save', data),
   exportData: (data) => ipcRenderer.invoke('planner:export', data),
   importData: () => ipcRenderer.invoke('planner:import'),
-  resetData: () => ipcRenderer.invoke('planner:reset'),
-  getDataPath: () => ipcRenderer.invoke('planner:data-path'),
 
   notify: (payload) => ipcRenderer.invoke('planner:notify', payload),
   setTrayStatus: (payload) => ipcRenderer.send('planner:tray-status', payload),
@@ -30,12 +28,6 @@ contextBridge.exposeInMainWorld('plannerAPI', {
     getDndStatus: (payload) => ipcRenderer.invoke('blocker:dnd-status', payload),
     installDndShortcut: (which) => ipcRenderer.invoke('blocker:install-dnd-shortcut', { which }),
     onBlocked: (cb) => ipcRenderer.on('blocker:blocked', (_e, evt) => cb(evt))
-  },
-
-  rewards: {
-    getAIStatus: () => ipcRenderer.invoke('rewards:ai-status'),
-    saveAIKey: (apiKey) => ipcRenderer.invoke('rewards:save-ai-key', { apiKey }),
-    balanceItem: (payload) => ipcRenderer.invoke('rewards:balance-item', payload)
   },
 
   tasks: {
@@ -71,7 +63,6 @@ contextBridge.exposeInMainWorld('plannerAPI', {
     connect: () => ipcRenderer.invoke('gcal:connect'),
     disconnect: () => ipcRenderer.invoke('gcal:disconnect'),
     updatePrefs: (prefs) => ipcRenderer.invoke('gcal:update-prefs', prefs),
-    listCalendars: () => ipcRenderer.invoke('gcal:list-calendars'),
     listEvents: (range) => ipcRenderer.invoke('gcal:list-events', range),
     createEvent: (payload) => ipcRenderer.invoke('gcal:create-event', payload),
     updateEvent: (payload) => ipcRenderer.invoke('gcal:update-event', payload),
