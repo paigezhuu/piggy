@@ -302,12 +302,12 @@
       </p>
 
       <div class="download-card">
-        <a id="download-btn" class="btn-download" href="https://github.com/paigezhuu/piggy/releases/download/v1.7.0/Piggy-1.7.0-mac-arm64.dmg">
+        <a id="download-btn" class="btn-download" href="https://github.com/paigezhuu/piggy/releases/download/v1.7.4/Piggy-1.7.4-mac-arm64.dmg">
           <span>⬇</span>
           <span>Download Piggy for Mac (.dmg)</span>
         </a>
         <div class="meta-line">
-          <span>Version <strong id="meta-version">1.7.0</strong></span>
+          <span>Version <strong id="meta-version">1.7.4</strong></span>
           <span>•</span>
           <span>Size <strong id="meta-size">Loading…</strong></span>
           <span>•</span>
@@ -322,7 +322,7 @@
       <div class="card">
         <div class="step-num">1</div>
         <h3>Open Piggy.dmg</h3>
-        <p>Double-click the downloaded <code>Piggy-1.7.0-mac-arm64.dmg</code> file from your Downloads folder.</p>
+        <p>Double-click the downloaded <code id="meta-filename">Piggy-1.7.4-mac-arm64.dmg</code> file from your Downloads folder.</p>
       </div>
       <div class="card">
         <div class="step-num">2</div>
@@ -391,6 +391,9 @@
         if (!res.ok) return;
         const meta = await res.json();
         if (meta.version) document.getElementById('meta-version').textContent = meta.version;
+        if (meta.fileName && document.getElementById('meta-filename')) {
+          document.getElementById('meta-filename').textContent = meta.fileName;
+        }
         if (meta.sizeFormatted) document.getElementById('meta-size').textContent = meta.sizeFormatted;
         if (meta.minMacOS) document.getElementById('meta-os').textContent = meta.minMacOS;
         if (meta.platform) document.getElementById('meta-platform').textContent = meta.platform;
