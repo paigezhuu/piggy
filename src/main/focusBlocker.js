@@ -1,9 +1,15 @@
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { execFile, execFileSync } = require('child_process');
-const { Notification } = require('electron');
+const { Notification, shell } = require('electron');
 
 const CHROMIUM_BROWSERS = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Vivaldi', 'Opera'];
+const DEFAULT_DND_ON = 'Piggy Focus On';
+const DEFAULT_DND_OFF = 'Piggy Focus Off';
+const DND_ON_CANDIDATES = ['Piggy Focus On', 'Focus On', 'DND On', 'Turn DND On'];
+const DND_OFF_CANDIDATES = ['Piggy Focus Off', 'Focus Off', 'DND Off', 'Turn DND Off'];
 
 function execFileAsync(cmd, args, timeout = 3000) {
   return new Promise((resolve, reject) => {
@@ -49,44 +55,54 @@ function urlMatchesBlockedDomains(rawUrl, domains) {
 function processMatchesBlockedApp(commPath, appRules) {
   if (!commPath || !appRules || appRules.length === 0) return null;
 
-  // Never touch system daemons or helper paths outside /Applications, /System/Applications, ~/Applications, Steam
+  // Never touch system daemons, macOS app extensions (.appex), XPC services, frameworks, or helpers.
+  // E.g. Messages.app/Contents/PlugIns/Messages Assistant Extension.appex runs in the background
+  // even when Messages is closed and would cause phantom "Blocked Messages" alerts!
   const lowerPath = commPath.toLowerCase();
   if (
     lowerPath.startsWith('/usr/') ||
     lowerPath.startsWith('/sbin/') ||
     lowerPath.startsWith('/bin/') ||
-    lowerPath.startsWith('/system/library/')
+    lowerPath.startsWith('/system/library/') ||
+    lowerPath.startsWith('/library/') ||
+    lowerPath.includes('.appex/') ||
+    lowerPath.includes('.xpc/') ||
+    lowerPath.includes('/plugins/') ||
+    lowerPath.includes('/xpcservices/') ||
+    lowerPath.includes('/frameworks/') ||
+    lowerPath.includes('/contents/helpers/')
   ) {
     return null;
   }
 
-  // Extract .app bundle name if present (e.g. "/Applications/RISK Global Domination.app/Contents/MacOS/RISK")
-  const appMatches = [...commPath.matchAll(/\/([^/]+)\.app\//gi)];
-  const bundleNames = appMatches.map((m) => m[1].toLowerCase());
+  // Extract top-level .app bundle name when this is a real app executable (/Contents/MacOS/...)
+  const appMatch = commPath.match(/\/([^/]+)\.app\/Contents\/MacOS\/([^/]+)$/i);
+  const bundleName = appMatch ? appMatch[1].toLowerCase() : '';
+  const bundleDisplay = appMatch ? appMatch[1] : '';
   const execBase = path.basename(commPath).toLowerCase();
 
   for (const rawRule of appRules) {
     const rule = normalizeAppName(rawRule).toLowerCase();
     if (!rule) continue;
 
-    // Match bundle name cleanly (exact or word-prefix like "risk" -> "risk global domination")
-    for (const bName of bundleNames) {
-      if (
-        bName === rule ||
-        bName.startsWith(`${rule} `) ||
-        bName.startsWith(`${rule}-`) ||
-        bName.startsWith(`${rule}:`)
-      ) {
-        return { rule: rawRule, displayName: appMatches[0]?.[1] || rawRule };
-      }
+    // Match main .app bundle executable cleanly (exact or word-prefix like "risk" -> "risk global domination")
+    if (
+      bundleName &&
+      (bundleName === rule ||
+        bundleName.startsWith(`${rule} `) ||
+        bundleName.startsWith(`${rule}-`) ||
+        bundleName.startsWith(`${rule}:`))
+    ) {
+      return { rule: rawRule, displayName: bundleDisplay || rawRule };
     }
 
-    // Match executable basename cleanly (e.g. "RobloxPlayer", "Messages", "RISK")
+    // Match standalone executable basename (e.g. "RobloxPlayer", "RISK") when not inside a helper bundle
     if (
-      execBase === rule ||
-      execBase === `${rule}player` ||
-      execBase.startsWith(`${rule} `) ||
-      execBase.startsWith(`${rule}-`)
+      !lowerPath.includes('.app/') &&
+      (execBase === rule ||
+        execBase === `${rule}player` ||
+        execBase.startsWith(`${rule} `) ||
+        execBase.startsWith(`${rule}-`))
     ) {
       return { rule: rawRule, displayName: path.basename(commPath) };
     }
@@ -102,6 +118,7 @@ class FocusBlocker {
     this.notificationsSilenced = false;
     this.savedAlertVolume = null;
     this.dndShortcutActive = false;
+    this.activeDndOffName = '';
     this.config = {
       enabled: true,
       silenceNotifications: true,
@@ -164,6 +181,72 @@ class FocusBlocker {
     return this.getStatus();
   }
 
+  async listInstalledShortcuts() {
+    if (process.platform !== 'darwin') return [];
+    try {
+      const out = await execFileAsync('/usr/bin/shortcuts', ['list'], 3000);
+      return out.split('\n').map((s) => s.trim()).filter(Boolean);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async getDndShortcutsStatus(overrides = {}) {
+    const installed = await this.listInstalledShortcuts();
+    const byLower = new Map(installed.map((name) => [name.toLowerCase(), name]));
+
+    const findMatch = (preferred, fallbacks) => {
+      const pref = String(preferred || '').trim();
+      if (pref && byLower.has(pref.toLowerCase())) {
+        return byLower.get(pref.toLowerCase());
+      }
+      for (const cand of fallbacks) {
+        if (byLower.has(cand.toLowerCase())) return byLower.get(cand.toLowerCase());
+      }
+      return '';
+    };
+
+    const configuredOn = overrides.dndShortcutOn !== undefined ? overrides.dndShortcutOn : this.config.dndShortcutOn;
+    const configuredOff = overrides.dndShortcutOff !== undefined ? overrides.dndShortcutOff : this.config.dndShortcutOff;
+
+    const onName = findMatch(configuredOn, DND_ON_CANDIDATES);
+    const offName = findMatch(configuredOff, DND_OFF_CANDIDATES);
+
+    return {
+      supported: process.platform === 'darwin',
+      hasOn: Boolean(onName),
+      hasOff: Boolean(offName),
+      ready: Boolean(onName && offName),
+      onName,
+      offName,
+      dndActive: this.dndShortcutActive
+    };
+  }
+
+  async installDndShortcut(which = 'on') {
+    if (process.platform !== 'darwin') {
+      return { ok: false, error: 'macOS Shortcuts are only available on macOS.' };
+    }
+    const fileName = which === 'off' ? `${DEFAULT_DND_OFF}.shortcut` : `${DEFAULT_DND_ON}.shortcut`;
+    const assetPath = path.join(__dirname, 'assets', fileName);
+    try {
+      if (!fs.existsSync(assetPath)) {
+        await execFileAsync('open', ['-a', 'Shortcuts'], 3000);
+        return { ok: true, openedApp: true };
+      }
+      // Copy to temp dir so Shortcuts.app can open it even when bundled inside app.asar
+      const tempDest = path.join(os.tmpdir(), fileName);
+      fs.writeFileSync(tempDest, fs.readFileSync(assetPath));
+      const openErr = await shell.openPath(tempDest);
+      if (openErr) {
+        return { ok: false, error: openErr };
+      }
+      return { ok: true, fileName };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Could not open Shortcuts installer.' };
+    }
+  }
+
   async enableNotificationSilence() {
     if (process.platform !== 'darwin' || this.notificationsSilenced) return;
     this.notificationsSilenced = true;
@@ -176,11 +259,13 @@ class FocusBlocker {
       await execFileAsync('osascript', ['-e', 'set volume alert volume 0'], 2000);
     } catch (_) {}
 
-    // Optional Apple Shortcut for full macOS Do Not Disturb banner suppression
-    if (this.config.dndShortcutOn) {
+    // Run macOS Do Not Disturb Shortcut (configured or auto-detected) to actually hide Messages & all banners!
+    const dndStatus = await this.getDndShortcutsStatus();
+    if (dndStatus.hasOn) {
       try {
-        await execFileAsync('/usr/bin/shortcuts', ['run', this.config.dndShortcutOn], 5000);
+        await execFileAsync('/usr/bin/shortcuts', ['run', dndStatus.onName], 6000);
         this.dndShortcutActive = true;
+        this.activeDndOffName = dndStatus.offName || this.config.dndShortcutOff || DEFAULT_DND_OFF;
       } catch (_) {}
     }
   }
@@ -191,24 +276,27 @@ class FocusBlocker {
 
     const restoreVol = this.savedAlertVolume !== null ? this.savedAlertVolume : 50;
     this.savedAlertVolume = null;
+    const offShortcut = this.activeDndOffName || this.config.dndShortcutOff || '';
 
     if (sync) {
       try {
         execFileSync('osascript', ['-e', `set volume alert volume ${restoreVol}`], { timeout: 2000 });
       } catch (_) {}
-      if (this.dndShortcutActive && this.config.dndShortcutOff) {
+      if (this.dndShortcutActive && offShortcut) {
         try {
-          execFileSync('/usr/bin/shortcuts', ['run', this.config.dndShortcutOff], { timeout: 3000 });
+          execFileSync('/usr/bin/shortcuts', ['run', offShortcut], { timeout: 4000 });
         } catch (_) {}
       }
       this.dndShortcutActive = false;
+      this.activeDndOffName = '';
       return;
     }
 
     execFileAsync('osascript', ['-e', `set volume alert volume ${restoreVol}`], 2000).catch(() => {});
-    if (this.dndShortcutActive && this.config.dndShortcutOff) {
+    if (this.dndShortcutActive && offShortcut) {
       this.dndShortcutActive = false;
-      execFileAsync('/usr/bin/shortcuts', ['run', this.config.dndShortcutOff], 5000).catch(() => {});
+      this.activeDndOffName = '';
+      execFileAsync('/usr/bin/shortcuts', ['run', offShortcut], 6000).catch(() => {});
     }
   }
 
@@ -291,18 +379,28 @@ class FocusBlocker {
 
     const handledRules = new Set();
     for (const proc of toTerminate) {
-      // First try graceful AppleScript quit for standard macOS apps like Messages
-      const appNameForQuit = proc.displayName;
       if (!handledRules.has(proc.rule.toLowerCase())) {
         handledRules.add(proc.rule.toLowerCase());
         this.notifyBlocked('app', proc.rule);
         if (proc.rule.toLowerCase() === 'messages') {
           try {
-            await execFileAsync('osascript', ['-e', 'tell application "Messages" to quit'], 1500);
-            continue;
+            await execFileAsync(
+              'osascript',
+              ['-e', 'if application "Messages" is running then tell application "Messages" to quit'],
+              1500
+            );
           } catch (_) {}
         }
       }
+
+      // Check if process is still alive (graceful quit may already have closed it)
+      let stillAlive = false;
+      try {
+        process.kill(proc.pid, 0);
+        stillAlive = true;
+      } catch (_) {}
+
+      if (!stillAlive) continue;
 
       try {
         process.kill(proc.pid, 'SIGTERM');

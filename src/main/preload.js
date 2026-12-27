@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   blocker: {
     setState: (payload) => ipcRenderer.invoke('blocker:set-state', payload),
     getState: () => ipcRenderer.invoke('blocker:get-state'),
+    getDndStatus: (payload) => ipcRenderer.invoke('blocker:dnd-status', payload),
+    installDndShortcut: (which) => ipcRenderer.invoke('blocker:install-dnd-shortcut', { which }),
     onBlocked: (cb) => ipcRenderer.on('blocker:blocked', (_e, evt) => cb(evt))
   },
 

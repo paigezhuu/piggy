@@ -30,6 +30,7 @@ const {
 } = require('firebase/firestore/pipelines');
 
 const { firebaseConfig, FIRESTORE_DATABASE_ID } = require('./firebaseConfig');
+const { calculateClosetWorth } = require('./itemWorth');
 
 const PIGGY_LEVELS = [
   { level: 1, title: 'Baby Piglet', min: 0, max: 100 },
@@ -643,12 +644,13 @@ class FirebaseSyncService {
     const g = (plannerData && plannerData.gamification) || {};
     const coinNetWorth = clampInt(g.lifetimeCoins, 0, 100000000);
     const currentCoins = clampInt(Math.min(Number(g.coins) || 0, coinNetWorth), 0, coinNetWorth);
+    const closetWorth = clampInt(calculateClosetWorth(g), 0, 100000000);
+    const totalNetWorth = clampInt(currentCoins + closetWorth, 0, 200000000);
     const lvl = getLevelInfo(coinNetWorth);
-    const unlockedCount = clampInt(
-      Array.isArray(g.unlockedItems) && g.unlockedItems.length > 0 ? g.unlockedItems.length : 1,
-      1,
-      500
-    );
+    const uniqueUnlocked = Array.isArray(g.unlockedItems)
+      ? new Set(g.unlockedItems.filter(Boolean)).size
+      : 1;
+    const unlockedCount = clampInt(uniqueUnlocked > 0 ? uniqueUnlocked : 1, 1, 500);
 
     return {
       uid: u.uid,
@@ -658,6 +660,8 @@ class FirebaseSyncService {
       level: lvl.level,
       levelTitle: lvl.title,
       currentCoins,
+      closetWorth,
+      totalNetWorth,
       streakDays: clampInt(g.streakDays, 0, 36500),
       unlockedCount,
       equipped: sanitizeEquipped(g.equipped),
@@ -818,34 +822,51 @@ class FirebaseSyncService {
   // ---------------------------------------------------------------------------
   // Global Leaderboards (Firestore Enterprise Pipelines)
   // ---------------------------------------------------------------------------
-  async fetchLeaderboard({ sortBy = 'coinNetWorth', limitCount = 50 } = {}) {
+  async fetchLeaderboard({ sortBy = 'level', limitCount = 50 } = {}) {
     const u = this.auth.currentUser;
     if (!u) return { ok: false, error: 'Sign in (or continue as Guest) to view Global Leaderboards.' };
 
     const safeLimit = clampInt(limitCount, 1, 100);
-    const mode = sortBy === 'level' ? 'level' : 'coinNetWorth';
+    const mode = sortBy === 'netWorth' || sortBy === 'items' ? sortBy : 'level';
 
     try {
       const basePipeline = this.db.pipeline().collection('leaderboard');
-      const sortedPipeline =
-        mode === 'level'
-          ? basePipeline.sort(descending('level'), descending('coinNetWorth')).limit(safeLimit)
-          : basePipeline.sort(descending('coinNetWorth'), descending('level')).limit(safeLimit);
+      let sortedPipeline;
+      if (mode === 'netWorth') {
+        sortedPipeline = basePipeline
+          .sort(descending('totalNetWorth'), descending('currentCoins'), descending('coinNetWorth'))
+          .limit(safeLimit);
+      } else if (mode === 'items') {
+        sortedPipeline = basePipeline
+          .sort(descending('unlockedCount'), descending('totalNetWorth'), descending('coinNetWorth'))
+          .limit(safeLimit);
+      } else {
+        // Level, tie-broken by all-time coins earned (coinNetWorth)
+        sortedPipeline = basePipeline
+          .sort(descending('level'), descending('coinNetWorth'))
+          .limit(safeLimit);
+      }
 
       const snapshot = await execute(sortedPipeline);
 
-      const entries = snapshot.results.map((res, index) => {
-        const d = res.data();
-        const uid = d.uid || res.id;
+      const mapEntry = (d, uid, rank) => {
+        const currentCoins = Number(d.currentCoins) || 0;
+        const closetWorth = Number(d.closetWorth) || 0;
+        const totalNetWorth =
+          typeof d.totalNetWorth === 'number' && Number.isFinite(d.totalNetWorth)
+            ? d.totalNetWorth
+            : currentCoins + closetWorth;
         return {
-          rank: index + 1,
+          rank,
           uid,
           piggyName: d.piggyName || 'Piggie',
           displayName: d.displayName || '',
           coinNetWorth: Number(d.coinNetWorth) || 0,
           level: Number(d.level) || 1,
           levelTitle: d.levelTitle || getLevelInfo(d.coinNetWorth).title,
-          currentCoins: Number(d.currentCoins) || 0,
+          currentCoins,
+          closetWorth,
+          totalNetWorth,
           streakDays: Number(d.streakDays) || 0,
           unlockedCount: Number(d.unlockedCount) || 1,
           equipped: sanitizeEquipped(d.equipped),
@@ -854,30 +875,18 @@ class FirebaseSyncService {
             d.updatedAt && typeof d.updatedAt.toMillis === 'function' ? d.updatedAt.toMillis() : 0,
           isMe: uid === u.uid
         };
+      };
+
+      const entries = snapshot.results.map((res, index) => {
+        const d = res.data();
+        return mapEntry(d, d.uid || res.id, index + 1);
       });
 
       let myEntry = entries.find((e) => e.isMe) || null;
       if (!myEntry) {
         const mySnap = await getDoc(doc(this.db, 'leaderboard', u.uid));
         if (mySnap.exists()) {
-          const d = mySnap.data();
-          myEntry = {
-            rank: null,
-            uid: u.uid,
-            piggyName: d.piggyName || 'Piggie',
-            displayName: d.displayName || '',
-            coinNetWorth: Number(d.coinNetWorth) || 0,
-            level: Number(d.level) || 1,
-            levelTitle: d.levelTitle || getLevelInfo(d.coinNetWorth).title,
-            currentCoins: Number(d.currentCoins) || 0,
-            streakDays: Number(d.streakDays) || 0,
-            unlockedCount: Number(d.unlockedCount) || 1,
-            equipped: sanitizeEquipped(d.equipped),
-            isAnonymous: Boolean(d.isAnonymous),
-            updatedAtMs:
-              d.updatedAt && typeof d.updatedAt.toMillis === 'function' ? d.updatedAt.toMillis() : 0,
-            isMe: true
-          };
+          myEntry = mapEntry(mySnap.data(), u.uid, null);
         }
       }
 

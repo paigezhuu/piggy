@@ -463,21 +463,60 @@ export function getPackDropOdds(pack) {
   return odds;
 }
 
-export function rollPackItem(pack) {
+function secureRandomUnit() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+      const arr = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(arr);
+      return arr[0] / 4294967296;
+    }
+  } catch (_) {}
+  return Math.random();
+}
+
+/**
+ * Rolls one item from a pack using exact tier probabilities, then uniform choice
+ * within the rolled tier. Optional `recentPullIds` breaks 3-in-a-row streaks on the
+ * exact same item without altering rarity tier probabilities.
+ */
+export function rollPackItem(pack, options = {}) {
   const candidates = pack.pool
     .map((id) => ITEM_BY_ID[id])
     .filter(Boolean);
 
   if (candidates.length === 0) return null;
 
-  const odds = getPackDropOdds(pack);
-  const totalPct = candidates.reduce((sum, item) => sum + (odds.get(item.id) || 0), 0);
-  let r = Math.random() * totalPct;
+  const byTier = new Map();
   for (const item of candidates) {
-    r -= odds.get(item.id) || 0;
-    if (r <= 0) return item;
+    const arr = byTier.get(item.rarity) || [];
+    arr.push(item);
+    byTier.set(item.rarity, arr);
   }
-  return candidates[candidates.length - 1];
+
+  const tierOdds = getPackTierOdds(pack);
+  const tiers = [...tierOdds.entries()];
+  const totalPct = tiers.reduce((sum, [, pct]) => sum + pct, 0);
+
+  let r = secureRandomUnit() * totalPct;
+  let chosenRarity = tiers[tiers.length - 1][0];
+  for (const [rarity, pct] of tiers) {
+    r -= pct;
+    if (r <= 0) {
+      chosenRarity = rarity;
+      break;
+    }
+  }
+
+  let tierItems = byTier.get(chosenRarity) || candidates;
+  const recent = Array.isArray(options.recentPullIds) ? options.recentPullIds : [];
+  const streakItemId = recent.length >= 2 && recent[0] === recent[1] ? recent[0] : null;
+  if (streakItemId && tierItems.length > 1) {
+    const filtered = tierItems.filter((item) => item.id !== streakItemId);
+    if (filtered.length > 0) tierItems = filtered;
+  }
+
+  const idx = Math.min(tierItems.length - 1, Math.floor(secureRandomUnit() * tierItems.length));
+  return tierItems[idx];
 }
 
 export const DUPLICATE_SELL_MULT = {
@@ -492,6 +531,163 @@ export function getDuplicateSellValue(packCoins, rarity = 'common') {
   const base = Number(packCoins) || 30;
   const mult = DUPLICATE_SELL_MULT[rarity] ?? DUPLICATE_SELL_MULT.common;
   return Math.max(1, Math.round(base * mult));
+}
+
+// ===========================================================================
+// Daily Direct-Buy Shop (3 rotating guaranteed items/day, scaled premium price)
+// ===========================================================================
+export const DIRECT_SHOP_MULT = {
+  common: 2.8,
+  rare: 4.8,
+  epic: 9.5,
+  legendary: 18.0,
+  mythic: 34.0
+};
+
+export function getPackForItem(itemId) {
+  return COSTUME_PACKS.find((p) => p.pool.includes(itemId)) || null;
+}
+
+export function getItemClosetWorth(itemId) {
+  if (!itemId || itemId === 'color_pink') return 0;
+  const item = ITEM_BY_ID[itemId];
+  const pack = getPackForItem(itemId);
+  if (!item || !pack) return 0;
+  return getDuplicateSellValue(pack.coins, item.rarity);
+}
+
+export function calculateClosetWorth(gamification) {
+  if (!gamification || typeof gamification !== 'object') return 0;
+  const unlocked = Array.isArray(gamification.unlockedItems) ? gamification.unlockedItems : [];
+  const counts = gamification.itemCounts && typeof gamification.itemCounts === 'object'
+    ? gamification.itemCounts
+    : {};
+  const seen = new Set();
+  let total = 0;
+  for (const id of unlocked) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const worth = getItemClosetWorth(id);
+    if (worth <= 0) continue;
+    const rawCount = Number(counts[id]);
+    const qty = Number.isFinite(rawCount) && rawCount >= 1 ? Math.min(999, Math.floor(rawCount)) : 1;
+    total += worth * qty;
+  }
+  return Math.max(0, Math.round(total));
+}
+
+/**
+ * Guaranteed direct-buy price for a specific item, scaled by BOTH its source pack
+ * cost and rarity tier — much more expensive than rolling mystery packs.
+ */
+export function getDirectShopPrice(itemId) {
+  const item = ITEM_BY_ID[itemId];
+  const pack = getPackForItem(itemId);
+  const basePackCoins = pack ? pack.coins : 45;
+  const rarity = item ? item.rarity : 'common';
+  const mult = DIRECT_SHOP_MULT[rarity] ?? DIRECT_SHOP_MULT.common;
+  const raw = basePackCoins * mult;
+  const step = raw >= 500 ? 10 : 5;
+  return Math.max(50, Math.round(raw / step) * step);
+}
+
+function hashSeedString(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function createSeededRng(seedStr) {
+  let a = hashSeedString(seedStr) || 0x6d2b79f5;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickWeightedTier(rng, weightList) {
+  const total = weightList.reduce((sum, [, w]) => sum + w, 0);
+  let r = rng() * total;
+  for (const [tier, w] of weightList) {
+    r -= w;
+    if (r <= 0) return tier;
+  }
+  return weightList[weightList.length - 1][0];
+}
+
+/**
+ * Deterministically picks 3 unique items for the given local dateKey (YYYY-MM-DD):
+ *  - Slot 1: Common (65%) or Rare (35%)
+ *  - Slot 2: Rare (55%) or Epic (45%)
+ *  - Slot 3: Rare (32%), Epic (40%), Legendary (22%), or MYTHIC (6%)
+ */
+export function getDailyFeaturedShop(dateKey, now = new Date()) {
+  const availablePacks = COSTUME_PACKS.filter((p) => isPackAvailable(p, now));
+  const poolEntries = [];
+  const seen = new Set();
+
+  for (const pack of availablePacks) {
+    for (const id of pack.pool) {
+      if (id === 'color_pink' || seen.has(id)) continue;
+      const item = ITEM_BY_ID[id];
+      if (!item) continue;
+      seen.add(id);
+      poolEntries.push({ item, pack });
+    }
+  }
+
+  const byRarity = new Map();
+  for (const entry of poolEntries) {
+    const arr = byRarity.get(entry.item.rarity) || [];
+    arr.push(entry);
+    byRarity.set(entry.item.rarity, arr);
+  }
+
+  const rng = createSeededRng(`piggy-daily-shop-v1:${dateKey}`);
+  const slotPlans = [
+    [['common', 65], ['rare', 35]],
+    [['rare', 55], ['epic', 45]],
+    [['rare', 32], ['epic', 40], ['legendary', 22], ['mythic', 6]]
+  ];
+
+  const chosenIds = new Set();
+  const offers = [];
+
+  for (let i = 0; i < slotPlans.length; i++) {
+    const preferredRarity = pickWeightedTier(rng, slotPlans[i]);
+    const preferredPool = (byRarity.get(preferredRarity) || []).filter((e) => !chosenIds.has(e.item.id));
+    const fallbackPool = poolEntries.filter((e) => !chosenIds.has(e.item.id));
+    const candidates = preferredPool.length > 0 ? preferredPool : fallbackPool;
+    if (candidates.length === 0) continue;
+
+    const picked = candidates[Math.floor(rng() * candidates.length)];
+    chosenIds.add(picked.item.id);
+    offers.push({
+      slotIndex: i,
+      item: picked.item,
+      pack: picked.pack,
+      rarity: picked.item.rarity,
+      price: getDirectShopPrice(picked.item.id)
+    });
+  }
+
+  // Sort left-to-right from lower to higher rarity so the spotlight item shines on the right
+  offers.sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
+  return offers;
+}
+
+export function getDailyShopResetLabel(now = new Date()) {
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  const diffMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+  const hrs = Math.floor(diffMs / (60 * 60 * 1000));
+  const mins = Math.floor((diffMs % (60 * 60 * 1000)) / (60 * 1000));
+  if (hrs >= 1) return `${hrs}h ${mins}m`;
+  return `${Math.max(1, mins)}m`;
 }
 
 // ===========================================================================

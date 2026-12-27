@@ -92,6 +92,7 @@ class TopPlannerApp {
     };
 
     this.aiBalancerStatus = { hasApiKey: false };
+    this.dndStatus = { supported: true, ready: false, hasOn: false, hasOff: false, onName: '', offName: '' };
     this.heldNotifications = [];
     this.wasFocusSilencing = false;
     this.cloudSyncTimer = null;
@@ -112,7 +113,7 @@ class TopPlannerApp {
         lastError: null
       },
       leaderboard: {
-        sortBy: 'coinNetWorth',
+        sortBy: 'level',
         loading: false,
         error: null,
         entries: [],
@@ -232,6 +233,7 @@ class TopPlannerApp {
     this.bindIPC();
     this.updateFooterHint();
     this.syncFocusBlocker();
+    this.refreshDndStatus();
     this.render();
     this.startBackgroundLoops();
 
@@ -969,7 +971,8 @@ class TopPlannerApp {
 
   async loadGlobalLeaderboard(sortBy = null, force = false) {
     if (!window.plannerAPI.cloud || !this.cloud?.status?.signedIn) return;
-    const mode = sortBy || this.cloud.leaderboard.sortBy || 'coinNetWorth';
+    const rawMode = sortBy || this.cloud.leaderboard.sortBy || 'level';
+    const mode = rawMode === 'netWorth' || rawMode === 'items' ? rawMode : 'level';
     const isFresh =
       !force &&
       this.cloud.leaderboard.sortBy === mode &&
@@ -1410,6 +1413,22 @@ class TopPlannerApp {
       silent: false
     });
     this.showToast(`🔔 ${held.length} held reminder${held.length === 1 ? '' : 's'} released`);
+  }
+
+  async refreshDndStatus() {
+    if (!window.plannerAPI.blocker?.getDndStatus || !this.data) return this.dndStatus;
+    const fb = this.data.settings?.focusBlocker || {};
+    const status = await window.plannerAPI.blocker.getDndStatus({
+      dndShortcutOn: fb.dndShortcutOn || '',
+      dndShortcutOff: fb.dndShortcutOff || ''
+    });
+    this.dndStatus = status || this.dndStatus;
+    if (status?.hasOn && !fb.dndShortcutOn) fb.dndShortcutOn = status.onName;
+    if (status?.hasOff && !fb.dndShortcutOff) fb.dndShortcutOff = status.offName;
+    if (this.ui.activeTab === 'focus' && !this.ui.showingSettings && !this.ui.showingPiggyStore) {
+      this.render();
+    }
+    return this.dndStatus;
   }
 
   syncFocusBlocker() {

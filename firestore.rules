@@ -49,6 +49,8 @@ rules_version = '2';
 //                    each present value is string of 0..40 chars)
 //   - isAnonymous: bool (required)
 //   - updatedAt: timestamp (required, must equal request.time)
+//   - closetWorth: int (optional, 0..100000000; must be paired with totalNetWorth)
+//   - totalNetWorth: int (optional, 0..200000000; must be paired with closetWorth and equal currentCoins + closetWorth)
 //
 // Collection: usernames
 // Document ID: {usernameLower} (lowercase handle matching ^[a-z0-9._-]{2,24}$)
@@ -255,7 +257,7 @@ service cloud.firestore {
 
     // Validate leaderboard/{userId} entry
     function isValidLeaderboardEntry(data, userId) {
-      let allowedKeys = [
+      let requiredFields = [
         'uid',
         'piggyName',
         'displayName',
@@ -269,8 +271,26 @@ service cloud.firestore {
         'isAnonymous',
         'updatedAt'
       ];
+      let allowedKeys = [
+        'uid',
+        'piggyName',
+        'displayName',
+        'coinNetWorth',
+        'level',
+        'levelTitle',
+        'currentCoins',
+        'streakDays',
+        'unlockedCount',
+        'equipped',
+        'isAnonymous',
+        'updatedAt',
+        'closetWorth',
+        'totalNetWorth'
+      ];
+      let hasClosetWorth = 'closetWorth' in data;
+      let hasTotalNetWorth = 'totalNetWorth' in data;
       return hasOnlyAllowedFields(allowedKeys) &&
-        hasRequiredFields(allowedKeys) &&
+        hasRequiredFields(requiredFields) &&
         data.uid is string &&
         data.uid == userId &&
         isValidString(data.piggyName, 1, 24) &&
@@ -285,7 +305,13 @@ service cloud.firestore {
         isValidEquipped(data.equipped) &&
         data.isAnonymous is bool &&
         data.updatedAt is timestamp &&
-        data.updatedAt == request.time;
+        data.updatedAt == request.time &&
+        hasClosetWorth == hasTotalNetWorth &&
+        (!hasClosetWorth || (
+          isValidInt(data.closetWorth, 0, 100000000) &&
+          isValidInt(data.totalNetWorth, 0, 200000000) &&
+          data.totalNetWorth == data.currentCoins + data.closetWorth
+        ));
     }
 
     // ===============================================================

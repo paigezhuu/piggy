@@ -118,6 +118,8 @@ function createDefaultData() {
       unlockedItems: ['color_pink'],
       itemCounts: { color_pink: 1 },
       duplicateSellPrices: {},
+      dailyShopPurchasedByDate: {},
+      recentPackPulls: {},
       equipped: {
         hat: '',
         face: '',
@@ -232,6 +234,12 @@ function mergeWithDefaults(parsed) {
         : defaults.gamification.itemCounts,
       duplicateSellPrices: (parsed.gamification && parsed.gamification.duplicateSellPrices && typeof parsed.gamification.duplicateSellPrices === 'object')
         ? parsed.gamification.duplicateSellPrices
+        : {},
+      dailyShopPurchasedByDate: (parsed.gamification && parsed.gamification.dailyShopPurchasedByDate && typeof parsed.gamification.dailyShopPurchasedByDate === 'object')
+        ? parsed.gamification.dailyShopPurchasedByDate
+        : {},
+      recentPackPulls: (parsed.gamification && parsed.gamification.recentPackPulls && typeof parsed.gamification.recentPackPulls === 'object')
+        ? parsed.gamification.recentPackPulls
         : {},
       equipped: {
         ...defaults.gamification.equipped,

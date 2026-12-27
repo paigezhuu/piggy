@@ -29,6 +29,7 @@ export function renderFocusView(container, app) {
   const isFocusingNow = Boolean(timer.running && timer.mode === 'focus');
   const isShieldLocked = Boolean(isFocusingNow && fb.enabled);
   const isSilencedNow = Boolean(isFocusingNow && fb.silenceNotifications);
+  const dndReady = Boolean(app.dndStatus && app.dndStatus.ready);
   const heldCount = (app.heldNotifications || []).length;
   const today = getTodayKey();
   const sessionsToday = (data.focusStats.sessionsByDate && data.focusStats.sessionsByDate[today]) || 0;
@@ -130,11 +131,15 @@ export function renderFocusView(container, app) {
             type="button"
             id="btn-quick-silence"
             class="shield-chip"
-            style="cursor:pointer; ${fb.silenceNotifications ? 'border-color:rgba(16,185,129,0.4); color:#34d399;' : ''}"
-            title="Silence Mac notification pings (keeps Spotify playing!) & hold planner reminders until Focus ends"
+            style="cursor:pointer; ${fb.silenceNotifications ? (dndReady ? 'border-color:rgba(16,185,129,0.45); color:#34d399;' : 'border-color:rgba(251,191,36,0.45); color:#fbbf24;') : ''}"
+            title="${dndReady
+              ? 'macOS Do Not Disturb hides all notification banners (including Messages!) during Focus'
+              : 'Currently only mutes alert pings — click Edit to enable 1-click macOS Do Not Disturb so Messages banners are hidden too!'}"
           >
             ${fb.silenceNotifications
-              ? (isSilencedNow ? `🔕 Alerts Silenced${heldCount > 0 ? ` (${heldCount} held)` : ''}` : '🔕 Silence Alerts')
+              ? (dndReady
+                  ? (isSilencedNow ? `🌙 DND Active${heldCount > 0 ? ` (${heldCount} held)` : ''}` : '🌙 Do Not Disturb')
+                  : (isSilencedNow ? '🔇 Pings Muted (Setup DND)' : '🔇 Pings Only · Setup DND'))
               : '🔔 Alerts On'}
           </button>
           ${(fb.apps || []).map((a) => `
@@ -204,10 +209,18 @@ export function renderFocusView(container, app) {
   });
 
   container.querySelector('#btn-quick-silence')?.addEventListener('click', () => {
+    if (fb.silenceNotifications && !dndReady) {
+      openFocusShieldModal(app);
+      return;
+    }
     fb.silenceNotifications = !fb.silenceNotifications;
     app.syncFocusBlocker();
     app.saveAndRender();
-    app.showToast(fb.silenceNotifications ? '🔕 Notifications will silence during Focus' : '🔔 Notifications left on');
+    app.showToast(
+      fb.silenceNotifications
+        ? (dndReady ? '🌙 Do Not Disturb will turn on during Focus' : '🔇 Alert pings muted during Focus (set up DND to hide banners)')
+        : '🔔 Notifications left on'
+    );
   });
 
   container.querySelector('#btn-edit-shield').addEventListener('click', () => {
@@ -240,19 +253,24 @@ function normalizeSiteInput(str) {
 export function openFocusShieldModal(app) {
   const fb = app.data.settings.focusBlocker;
 
-  const renderModal = () => {
+  const renderModal = async (refresh = false) => {
+    if (refresh && app.refreshDndStatus) {
+      await app.refreshDndStatus();
+    }
+    const dnd = app.dndStatus || { ready: false, hasOn: false, hasOff: false };
+
     const html = `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.45;">
           Apps and websites below are automatically locked while a <strong>Focus</strong> Pomodoro is running, and unlock on breaks or pause.
         </div>
 
-        <!-- Quiet Mode / Notification Silencing -->
-        <div class="settings-group" style="margin-bottom:0;">
-          <div class="settings-row" style="padding-top:0;">
+        <!-- Quiet Mode / Real macOS Do Not Disturb -->
+        <div class="settings-group" style="margin-bottom:0; display:flex; flex-direction:column; gap:8px;">
+          <div class="settings-row" style="padding:0;">
             <div>
-              <div class="settings-label">🔕 Silence Notifications During Focus</div>
-              <div class="settings-desc">Mutes Mac alert pings (Spotify stays on!) & holds planner reminders until break</div>
+              <div class="settings-label">🌙 Silence Notifications During Focus</div>
+              <div class="settings-desc">Mutes Mac alert pings (Spotify stays on!) & holds planner reminders</div>
             </div>
             <label class="switch">
               <input id="fb-silence-toggle" type="checkbox" ${fb.silenceNotifications !== false ? 'checked' : ''} />
@@ -260,15 +278,36 @@ export function openFocusShieldModal(app) {
             </label>
           </div>
 
-          <details style="margin-top:6px;">
-            <summary style="cursor:pointer; font-size:11px; color:var(--text-secondary); font-weight:600;">
-              Optional: Also hide visual Mac banners via Apple Shortcuts
+          <div style="padding:8px 9px; border-radius:9px; background:${dnd.ready ? 'rgba(16,185,129,0.1)' : 'rgba(251,191,36,0.1)'}; border:1px solid ${dnd.ready ? 'rgba(16,185,129,0.34)' : 'rgba(251,191,36,0.34)'}; display:flex; flex-direction:column; gap:7px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+              <strong style="font-size:11.5px; color:${dnd.ready ? '#34d399' : '#fbbf24'};">
+                ${dnd.ready ? '✓ macOS Do Not Disturb Ready' : '⚠ Hide Messages & Notification Banners'}
+              </strong>
+              <button type="button" id="fb-verify-dnd" class="btn btn-sm" style="padding:2px 7px; font-size:10.5px;">↻ Verify</button>
+            </div>
+            <div style="font-size:10.5px; color:var(--text-secondary); line-height:1.4;">
+              ${dnd.ready
+                ? `Using Shortcuts <strong>${escapeHtml(dnd.onName)}</strong> &amp; <strong>${escapeHtml(dnd.offName)}</strong> — Messages &amp; notification banners will automatically hide during Focus!`
+                : 'macOS delivers Messages banners even when the Messages app is closed. Click the 2 buttons below (then click <strong>Add Shortcut</strong> in Apple Shortcuts) so Piggy turns on real Do Not Disturb:'}
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="fb-install-dnd-on" class="btn btn-sm ${dnd.hasOn ? '' : 'btn-gold'}" style="flex:1; font-size:11px;">
+                ${dnd.hasOn ? '✓ Piggy Focus On' : '1. Add Focus On'}
+              </button>
+              <button type="button" id="fb-install-dnd-off" class="btn btn-sm ${dnd.hasOff ? '' : 'btn-gold'}" style="flex:1; font-size:11px;">
+                ${dnd.hasOff ? '✓ Piggy Focus Off' : '2. Add Focus Off'}
+              </button>
+            </div>
+          </div>
+
+          <details style="margin-top:2px;">
+            <summary style="cursor:pointer; font-size:10.5px; color:var(--text-muted); font-weight:600;">
+              Custom Shortcut names (optional)
             </summary>
-            <div style="margin-top:7px; display:flex; flex-direction:column; gap:6px; font-size:11px; color:var(--text-muted);">
-              <div>In the macOS <strong>Shortcuts</strong> app, make two 1-action shortcuts using <em>Set Focus</em> (Turn Do Not Disturb On / Off) and enter their names below:</div>
+            <div style="margin-top:6px; display:flex; flex-direction:column; gap:6px; font-size:11px; color:var(--text-muted);">
               <div class="form-grid-2">
-                <input id="fb-dnd-on" class="input" type="text" placeholder="On shortcut (e.g. Focus On)" value="${escapeHtml(fb.dndShortcutOn || '')}" />
-                <input id="fb-dnd-off" class="input" type="text" placeholder="Off shortcut (e.g. Focus Off)" value="${escapeHtml(fb.dndShortcutOff || '')}" />
+                <input id="fb-dnd-on" class="input" type="text" placeholder="Piggy Focus On" value="${escapeHtml(fb.dndShortcutOn || '')}" />
+                <input id="fb-dnd-off" class="input" type="text" placeholder="Piggy Focus Off" value="${escapeHtml(fb.dndShortcutOff || '')}" />
               </div>
             </div>
           </details>
@@ -378,6 +417,38 @@ export function openFocusShieldModal(app) {
         app.syncFocusBlocker();
       });
 
+      body.querySelector('#fb-install-dnd-on')?.addEventListener('click', async () => {
+        const res = await window.plannerAPI.blocker.installDndShortcut('on');
+        if (res?.ok) {
+          app.showToast('Click "Add Shortcut" in Apple Shortcuts, then click Verify!');
+        } else {
+          app.showToast(res?.error || 'Could not open Shortcuts');
+        }
+      });
+
+      body.querySelector('#fb-install-dnd-off')?.addEventListener('click', async () => {
+        const res = await window.plannerAPI.blocker.installDndShortcut('off');
+        if (res?.ok) {
+          app.showToast('Click "Add Shortcut" in Apple Shortcuts, then click Verify!');
+        } else {
+          app.showToast(res?.error || 'Could not open Shortcuts');
+        }
+      });
+
+      body.querySelector('#fb-verify-dnd')?.addEventListener('click', async () => {
+        const status = await app.refreshDndStatus();
+        if (status?.hasOn) fb.dndShortcutOn = status.onName;
+        if (status?.hasOff) fb.dndShortcutOff = status.offName;
+        app.saveOnly();
+        app.syncFocusBlocker();
+        app.showToast(
+          status?.ready
+            ? '🌙 Do Not Disturb connected! Messages banners will hide during Focus.'
+            : 'Add both shortcuts in Apple Shortcuts, then click Verify again.'
+        );
+        renderModal(false);
+      });
+
       const saveShortcuts = () => {
         fb.dndShortcutOn = body.querySelector('#fb-dnd-on')?.value.trim() || '';
         fb.dndShortcutOff = body.querySelector('#fb-dnd-off')?.value.trim() || '';
@@ -395,7 +466,7 @@ export function openFocusShieldModal(app) {
     });
   };
 
-  renderModal();
+  renderModal(true);
 }
 
 export function patchFocusTimerUI(container, timer) {

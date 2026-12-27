@@ -496,6 +496,16 @@ function setupIPC() {
     return focusBlocker ? focusBlocker.getStatus() : { active: false };
   });
 
+  ipcMain.handle('blocker:dnd-status', async (_event, payload) => {
+    if (!focusBlocker) return { supported: false, ready: false, hasOn: false, hasOff: false };
+    return await focusBlocker.getDndShortcutsStatus(payload || {});
+  });
+
+  ipcMain.handle('blocker:install-dnd-shortcut', async (_event, { which } = {}) => {
+    if (!focusBlocker) return { ok: false, error: 'Focus Shield not ready.' };
+    return await focusBlocker.installDndShortcut(which);
+  });
+
   // Piggy Bank Reward Store AI Price Balancer IPC
   ipcMain.handle('rewards:ai-status', () => coinBalancer.getAIConfigStatus());
 

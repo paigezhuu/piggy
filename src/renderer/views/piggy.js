@@ -12,7 +12,9 @@ import {
   getPackDropOdds,
   getPackTierOdds,
   rollPackItem,
-  getDuplicateSellValue
+  getDuplicateSellValue,
+  getDailyFeaturedShop,
+  getDailyShopResetLabel
 } from '../utils/pigCostumes.js';
 import { playChime } from '../utils/sound.js';
 
@@ -44,6 +46,12 @@ function ensureWardrobeDefaults(g) {
   }
   if (!g.duplicateSellPrices || typeof g.duplicateSellPrices !== 'object') {
     g.duplicateSellPrices = {};
+  }
+  if (!g.dailyShopPurchasedByDate || typeof g.dailyShopPurchasedByDate !== 'object') {
+    g.dailyShopPurchasedByDate = {};
+  }
+  if (!g.recentPackPulls || typeof g.recentPackPulls !== 'object') {
+    g.recentPackPulls = {};
   }
   g.equipped = {
     hat: '',
@@ -281,6 +289,11 @@ export function renderPiggyView(container, app) {
   const availablePacks = COSTUME_PACKS.filter((p) => isPackAvailable(p, now));
   const seasonalPacks = availablePacks.filter((p) => p.seasonal);
   const standardPacks = availablePacks.filter((p) => !p.seasonal);
+  const dailyShopOffers = getDailyFeaturedShop(today, now);
+  const dailyShopReset = getDailyShopResetLabel(now);
+  const boughtTodaySet = new Set(
+    Array.isArray(g.dailyShopPurchasedByDate?.[today]) ? g.dailyShopPurchasedByDate[today] : []
+  );
 
   const closetPacks = COSTUME_PACKS.filter(
     (p) => isPackAvailable(p, now) || p.pool.some((id) => unlockedSet.has(id))
@@ -365,6 +378,51 @@ export function renderPiggyView(container, app) {
     </div>
 
     ${shopTab === 'packs' ? `
+      <!-- Daily Rotating Direct-Buy Shop (3 Guaranteed Picks / Day) -->
+      <div class="daily-shop-section">
+        <div class="daily-shop-header">
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span class="section-label" style="margin:0;">🛍️ Daily Direct Shop</span>
+            <span class="daily-shop-guarantee-pill" title="Guaranteed exact item — rotates at midnight">100% Guarantee</span>
+          </div>
+          <span class="daily-shop-timer" title="3 new items pick randomly at midnight">⏳ ${escapeHtml(dailyShopReset)}</span>
+        </div>
+
+        <div class="daily-shop-grid">
+          ${dailyShopOffers.map((offer) => {
+            const item = offer.item;
+            const rMeta = RARITY_META[item.rarity] || RARITY_META.common;
+            const owned = unlockedSet.has(item.id);
+            const count = owned ? (g.itemCounts[item.id] || 1) : 0;
+            const boughtToday = boughtTodaySet.has(item.id);
+            const canAfford = g.coins >= offer.price;
+            return `
+              <button
+                type="button"
+                class="daily-shop-card rarity-${item.rarity} ${boughtToday ? 'bought' : ''} ${canAfford && !boughtToday ? 'affordable' : ''}"
+                style="--rarity:${rMeta.color};"
+                data-daily-offer="${escapeHtml(item.id)}"
+                title="Preview & buy ${escapeHtml(item.name)} guaranteed (${offer.price}🪙)"
+              >
+                <div class="daily-shop-top-row">
+                  <span class="daily-shop-pack-dot" title="${escapeHtml(offer.pack.name)}">${offer.pack.icon}</span>
+                  ${owned ? `<span class="dup-qty-pill">×${count}</span>` : ''}
+                </div>
+                <div class="daily-shop-icon">${item.icon}</div>
+                <div class="daily-shop-name">${escapeHtml(item.name)}</div>
+                <div class="daily-shop-badges">
+                  ${renderRarityBadge(item.rarity)}
+                  ${item.seasonal ? `<span class="closet-limited-tag">❄ LTD</span>` : ''}
+                </div>
+                <div class="daily-shop-price ${boughtToday ? 'bought' : canAfford ? 'can-buy' : 'cant-buy'}">
+                  ${boughtToday ? '✓ Bought' : `${offer.price.toLocaleString()}🪙`}
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
       <!-- Limited-Time Seasonal Christmas Pack (disappears Jan 1, 2027) -->
       ${seasonalPacks.map((pack) => {
         const remaining = pack.pool.filter((id) => !unlockedSet.has(id));
@@ -719,6 +777,13 @@ export function renderPiggyView(container, app) {
     });
   });
 
+  container.querySelectorAll('[data-daily-offer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const offer = dailyShopOffers.find((o) => o.item.id === btn.dataset.dailyOffer);
+      if (offer) openDailyShopItemModal(app, offer, today);
+    });
+  });
+
   container.querySelectorAll('[data-preview-pack]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const pack = COSTUME_PACKS.find((p) => p.id === btn.dataset.previewPack);
@@ -997,11 +1062,13 @@ function openMysteryPack(app, pack) {
     return;
   }
 
-  const item = rollPackItem(pack);
+  const recentPullIds = Array.isArray(g.recentPackPulls?.[pack.id]) ? g.recentPackPulls[pack.id] : [];
+  const item = rollPackItem(pack, { recentPullIds });
   if (!item) {
     app.showToast('This pack is empty.');
     return;
   }
+  g.recentPackPulls[pack.id] = [item.id, ...recentPullIds].slice(0, 2);
 
   const isDuplicate = unlockedSet.has(item.id);
   const sellBackCoins = getDuplicateSellValue(pack.coins, item.rarity);
@@ -1179,10 +1246,37 @@ function renderRankMedal(rank) {
   return `<span class="lb-rank-num">#${rank}</span>`;
 }
 
+function renderLeaderboardScore(entry, sortBy) {
+  if (sortBy === 'netWorth') {
+    const net = Number(entry.totalNetWorth) || 0;
+    const cash = Number(entry.currentCoins) || 0;
+    const itemsVal = Number(entry.closetWorth) || 0;
+    return `
+      <div class="lb-score-main coin-accent">💎 ${formatCoinsCompact(net)}</div>
+      <div class="lb-score-sub" title="Current coins (${formatCoinsCompact(cash)}) + Closet items worth (${formatCoinsCompact(itemsVal)})">
+        🪙${formatCoinsCompact(cash)} + 👕${formatCoinsCompact(itemsVal)}
+      </div>
+    `;
+  }
+  if (sortBy === 'items') {
+    const count = Number(entry.unlockedCount) || 1;
+    const net = Number(entry.totalNetWorth) || 0;
+    return `
+      <div class="lb-score-main" style="color:#34d399;">👕 ${count}</div>
+      <div class="lb-score-sub">💎 ${formatCoinsCompact(net)}</div>
+    `;
+  }
+  // Default: 'level' (tie-broken by all-time coins earned)
+  return `
+    <div class="lb-score-main level-accent">Lv.${entry.level}</div>
+    <div class="lb-score-sub">🪙 ${formatCoinsCompact(entry.coinNetWorth)} earned</div>
+  `;
+}
+
 function renderLeaderboardTabHTML(app) {
   const cloud = app.cloud || {};
   const status = cloud.status || {};
-  const lb = cloud.leaderboard || { sortBy: 'coinNetWorth', loading: false, entries: [], myEntry: null, error: null };
+  const lb = cloud.leaderboard || { sortBy: 'level', loading: false, entries: [], myEntry: null, error: null };
 
   if (!status.signedIn) {
     return `
@@ -1190,7 +1284,7 @@ function renderLeaderboardTabHTML(app) {
         <div class="lb-join-icon">🏆</div>
         <div class="lb-join-title">Global Piggy Leaderboards</div>
         <div class="lb-join-desc">
-          Sign in from <strong>Settings → Account &amp; Cloud Sync</strong> to sync your Piggy to the cloud and compete by <strong>Coin Net Worth</strong> and <strong>Level</strong>.
+          Sign in from <strong>Settings → Account &amp; Cloud Sync</strong> to compete by <strong>Level</strong>, <strong>Net Worth</strong> (coins + closet value), and <strong>Items Owned</strong>.
         </div>
         <button type="button" id="btn-lb-account" class="btn btn-primary btn-sm" style="width:100%; margin-top:4px;">
           👤 Open Account Settings
@@ -1199,18 +1293,21 @@ function renderLeaderboardTabHTML(app) {
     `;
   }
 
-  const sortBy = lb.sortBy || 'coinNetWorth';
+  const sortBy = lb.sortBy === 'netWorth' || lb.sortBy === 'items' ? lb.sortBy : 'level';
   const entries = lb.entries || [];
   const myEntry = lb.myEntry || null;
 
   return `
     <div class="lb-toolbar">
       <div class="lb-sort-pills">
-        <button type="button" class="lb-sort-pill ${sortBy === 'coinNetWorth' ? 'active' : ''}" data-lb-sort="coinNetWorth">
-          🪙 Coin Net Worth
-        </button>
         <button type="button" class="lb-sort-pill ${sortBy === 'level' ? 'active' : ''}" data-lb-sort="level">
           ⭐ Level
+        </button>
+        <button type="button" class="lb-sort-pill ${sortBy === 'netWorth' ? 'active' : ''}" data-lb-sort="netWorth">
+          💎 Net Worth
+        </button>
+        <button type="button" class="lb-sort-pill ${sortBy === 'items' ? 'active' : ''}" data-lb-sort="items">
+          👕 Items
         </button>
       </div>
       <div style="display:flex; align-items:center; gap:4px;">
@@ -1254,12 +1351,7 @@ function renderLeaderboardTabHTML(app) {
           </div>
         </div>
         <div class="lb-score-col">
-          <div class="lb-score-main ${sortBy === 'level' ? 'level-accent' : 'coin-accent'}">
-            ${sortBy === 'level' ? `Lv.${myEntry.level}` : `🪙 ${formatCoinsCompact(myEntry.coinNetWorth)}`}
-          </div>
-          <div class="lb-score-sub">
-            ${sortBy === 'level' ? `🪙 ${formatCoinsCompact(myEntry.coinNetWorth)}` : `Lv.${myEntry.level}`}
-          </div>
+          ${renderLeaderboardScore(myEntry, sortBy)}
         </div>
       </div>
     ` : ''}
@@ -1302,20 +1394,17 @@ function renderLeaderboardTabHTML(app) {
               </div>
             </div>
             <div class="lb-score-col">
-              <div class="lb-score-main ${sortBy === 'level' ? 'level-accent' : 'coin-accent'}">
-                ${sortBy === 'level' ? `Lv.${entry.level}` : `🪙 ${formatCoinsCompact(entry.coinNetWorth)}`}
-              </div>
-              <div class="lb-score-sub">
-                ${sortBy === 'level' ? `🪙 ${formatCoinsCompact(entry.coinNetWorth)}` : `Lv.${entry.level}`}
-              </div>
+              ${renderLeaderboardScore(entry, sortBy)}
             </div>
           </div>
         `).join('')}
       </div>
       <div class="lb-footnote">
-        ${sortBy === 'coinNetWorth'
-          ? 'Ranked by Coin Net Worth (lifetime coins earned)'
-          : 'Ranked by Piggy Level, tie-broken by Coin Net Worth'}
+        ${sortBy === 'netWorth'
+          ? 'Ranked by Net Worth (current coins + value of all owned items)'
+          : sortBy === 'items'
+            ? 'Ranked by # of unique items owned, tie-broken by Net Worth'
+            : 'Ranked by Piggy Level, tie-broken by all-time coins earned'}
         ${lb.fetchedAt ? ` · Updated ${formatRelativeTime(lb.fetchedAt)}` : ''}
       </div>
     `}
@@ -1368,5 +1457,184 @@ function bindLeaderboardEvents(container, app) {
     } else {
       app.showToast((res && res.error) || 'Could not update preference');
     }
+  });
+}
+
+function openDailyShopItemModal(app, offer, todayKey) {
+  const g = app.data.gamification;
+  ensureWardrobeDefaults(g);
+  const { item, pack, price } = offer;
+  const unlockedSet = new Set(g.unlockedItems);
+  const owned = unlockedSet.has(item.id);
+  const count = owned ? (g.itemCounts[item.id] || 1) : 0;
+  const boughtTodayList = Array.isArray(g.dailyShopPurchasedByDate?.[todayKey])
+    ? g.dailyShopPurchasedByDate[todayKey]
+    : [];
+  const boughtToday = boughtTodayList.includes(item.id);
+  const canAfford = g.coins >= price;
+  const afterCoins = g.coins - price;
+  const rarityColor = (RARITY_META[item.rarity] && RARITY_META[item.rarity].color) || '#fbbf24';
+  const previewEquipped = { ...g.equipped, [item.slot]: item.id };
+
+  const html = `
+    <div style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:9px; padding:4px 0;">
+      <div class="reveal-pig-halo" style="--rarity-glow:${rarityColor};">
+        ${renderPigSVG('happy', previewEquipped, 122, 110)}
+      </div>
+
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;">
+        ${renderRarityBadge(item.rarity)}
+        ${item.seasonal ? renderLimitedBadge() : ''}
+        <span style="font-size:10.5px; color:var(--text-muted);">${SLOT_LABELS[item.slot] || item.slot}</span>
+        ${owned ? `<span class="dup-qty-pill">Owned ×${count}</span>` : ''}
+      </div>
+
+      <div>
+        <div style="font-size:16px; font-weight:800;">${item.icon} ${escapeHtml(item.name)}</div>
+        <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">
+          From ${pack.icon} ${escapeHtml(pack.name)} (${pack.coins}🪙/pack) · Guaranteed direct buy
+        </div>
+      </div>
+
+      ${boughtToday ? `
+        <div class="confirm-balance-box" style="color:#34d399;">
+          ✓ Purchased from today’s Daily Shop
+        </div>
+        <div style="display:flex; gap:8px; width:100%; margin-top:2px;">
+          <button type="button" id="ds-cancel" class="btn" style="flex:1;">Close</button>
+          <button type="button" id="ds-equip-owned" class="btn btn-gold" style="flex:1.2;">Equip Now!</button>
+        </div>
+      ` : `
+        <div class="confirm-balance-box">
+          <span>🪙 ${g.coins.toLocaleString()}</span>
+          <span style="color:var(--text-muted);">→</span>
+          <strong style="color:${canAfford ? '#fbbf24' : '#f87171'};">
+            ${canAfford ? `🪙 ${afterCoins.toLocaleString()}` : `Need ${(price - g.coins).toLocaleString()} more`}
+          </strong>
+          ${canAfford ? `<span style="color:#f87171; font-size:11px;">(-${price.toLocaleString()})</span>` : ''}
+        </div>
+
+        <div style="display:flex; gap:8px; width:100%; margin-top:2px;">
+          <button type="button" id="ds-cancel" class="btn" style="flex:1;">Cancel</button>
+          <button
+            type="button"
+            id="ds-buy"
+            class="btn ${canAfford ? 'btn-gold' : ''}"
+            style="flex:1.4;"
+            ${!canAfford ? 'disabled' : ''}
+          >
+            🛍️ Buy Guaranteed (${price.toLocaleString()}🪙)
+          </button>
+        </div>
+      `}
+    </div>
+  `;
+
+  app.openModal('🛍️ Daily Direct Shop', html, (body) => {
+    body.querySelector('#ds-cancel')?.addEventListener('click', () => app.closeModal());
+
+    body.querySelector('#ds-equip-owned')?.addEventListener('click', () => {
+      g.equipped[item.slot] = item.id;
+      app.ui.piggyCelebrateUntil = Date.now() + 3000;
+      app.ui.piggyLastMessage = `Oink! Wearing ${item.name}!`;
+      app.closeModal();
+      app.saveAndRender();
+      app.showToast(`Equipped ${item.name}!`);
+    });
+
+    body.querySelector('#ds-buy')?.addEventListener('click', () => {
+      if (g.coins < price) {
+        app.showToast(`Need ${price - g.coins} more coins!`);
+        return;
+      }
+
+      const sellBackCoins = getDuplicateSellValue(pack.coins, item.rarity);
+      g.coins -= price;
+      g.duplicateSellPrices[item.id] = Array.isArray(g.duplicateSellPrices[item.id])
+        ? g.duplicateSellPrices[item.id]
+        : [];
+      g.duplicateSellPrices[item.id].push(sellBackCoins);
+
+      if (unlockedSet.has(item.id)) {
+        g.itemCounts[item.id] = (g.itemCounts[item.id] || 1) + 1;
+      } else {
+        g.unlockedItems.push(item.id);
+        g.itemCounts[item.id] = 1;
+      }
+
+      g.dailyShopPurchasedByDate = g.dailyShopPurchasedByDate || {};
+      const list = Array.isArray(g.dailyShopPurchasedByDate[todayKey])
+        ? [...g.dailyShopPurchasedByDate[todayKey]]
+        : [];
+      if (!list.includes(item.id)) list.push(item.id);
+      g.dailyShopPurchasedByDate[todayKey] = list;
+
+      // Prune old purchase dates beyond last 7 days
+      const allDates = Object.keys(g.dailyShopPurchasedByDate).sort();
+      if (allDates.length > 7) {
+        for (const oldKey of allDates.slice(0, allDates.length - 7)) {
+          delete g.dailyShopPurchasedByDate[oldKey];
+        }
+      }
+
+      const newCount = g.itemCounts[item.id] || 1;
+      g.history = g.history || [];
+      g.history.unshift({
+        label: `Daily Shop: ${item.name}${newCount > 1 ? ` (×${newCount})` : ''}`,
+        delta: -price,
+        at: Date.now()
+      });
+      if (g.history.length > 50) g.history = g.history.slice(0, 50);
+
+      if (app.data.settings.soundEnabled) {
+        playChime(item.rarity === 'mythic' || item.rarity === 'legendary' ? 'mythic' : 'redeem');
+      }
+
+      app.ui.piggyCelebrateUntil = Date.now() + 4500;
+      app.ui.piggyLastMessage = `Got ${item.name} from the Daily Shop! 🛍️`;
+      app.saveOnly();
+      app.updateHeader();
+
+      const boughtHtml = `
+        <div class="pack-reveal-wrap" style="--rarity-glow:${rarityColor};">
+          <div class="confetti-burst">${buildConfettiHTML(item.rarity)}</div>
+          <div class="reveal-flash"></div>
+          <div class="reveal-pop" style="display:flex; flex-direction:column; align-items:center; gap:9px; width:100%;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;">
+              ${renderRarityBadge(item.rarity)}
+              ${item.seasonal ? renderLimitedBadge() : ''}
+            </div>
+            <div class="reveal-pig-halo">
+              ${renderPigSVG('celebrate', previewEquipped, 128, 114)}
+            </div>
+            <div>
+              <div style="font-size:16px; font-weight:800;">${item.icon} ${escapeHtml(item.name)}</div>
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+                Purchased from today’s Daily Shop!
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; width:100%; margin-top:4px;">
+              <button type="button" id="ds-done" class="btn btn-sm" style="flex:1;">Closet</button>
+              <button type="button" id="ds-equip" class="btn btn-gold btn-sm" style="flex:1.3;">Equip Now!</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      app.openModal('🎉 Item Purchased!', boughtHtml, (b2) => {
+        b2.querySelector('#ds-done')?.addEventListener('click', () => {
+          app.closeModal();
+          app.render();
+        });
+        b2.querySelector('#ds-equip')?.addEventListener('click', () => {
+          g.equipped[item.slot] = item.id;
+          app.ui.piggyCelebrateUntil = Date.now() + 4000;
+          app.ui.piggyLastMessage = `Loving my new ${item.name}!`;
+          app.closeModal();
+          app.saveAndRender();
+          app.showToast(`Equipped ${item.name}!`);
+        });
+      });
+    });
   });
 }
